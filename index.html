@@ -97,13 +97,24 @@
         <div class="mb-2 flex items-center gap-2 font-bold text-orange-700">
           <i data-lucide="lightbulb" class="h-4 w-4"></i>使用提示
         </div>
-        <p class="leading-6 text-slate-600">資料會自動儲存在本機瀏覽器。跨裝置移轉時，請使用 JSON 備份與還原。</p>
+        <p class="leading-6 text-slate-600">下方店家工具的資料只存在本機瀏覽器。客戶從上方訂購表單送出的資料會另外存入店家私人試算表。跨裝置移轉本機紀錄時，請使用 JSON 備份與還原。</p>
       </div>
     </aside>
 
     <main class="safe-bottom w-full min-w-0 flex-1 p-4 sm:p-6 lg:pb-10">
       <!-- A. AI 智慧下單 -->
       <section id="view-assistant" class="view-section fade-in space-y-5">
+        <section aria-labelledby="mango-customer-heading" class="rounded-[2rem] border border-green-200 bg-white p-5 shadow-soft sm:p-7">
+          <div class="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p class="mb-1 text-sm font-bold text-green-700">枋寮蔡爸爸｜客戶訂購</p>
+              <h2 id="mango-customer-heading" class="text-2xl font-black text-green-950 sm:text-3xl">我要訂購愛文芒果</h2>
+              <p class="mt-2 max-w-xl text-sm font-medium leading-6 text-slate-700">選好規格和箱數，再填收件資料。送出後會取得訂單編號，店家將聯繫確認金額及配送。表單不收款。</p>
+            </div>
+            <a id="mango-customer-order" href="https://script.google.com/macros/s/AKfycbyp8sG9etS5oy-baDBXj05ofviBLqYmUPisxm6tkOHzouKqhp2ckcQfGk3uPUnUqBqR/exec" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-14 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-green-800 px-6 py-4 text-base font-black text-white transition hover:bg-green-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800 sm:w-auto">填寫客戶訂購表單 <span aria-hidden="true">↗</span></a>
+          </div>
+        </section>
+        <p class="px-2 text-sm font-bold text-slate-600">以下為店家的本機訂單整理工具</p>
         <div class="overflow-hidden rounded-[2rem] border border-amber-200 bg-gradient-to-br from-[#fff3c4] via-[#ffe49a] to-[#dff5bf] shadow-soft">
           <div class="grid lg:grid-cols-[1.25fr_.75fr]">
             <div class="p-6 sm:p-8 lg:p-10">
