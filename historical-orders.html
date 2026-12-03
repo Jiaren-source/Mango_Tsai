@@ -72,9 +72,7 @@
         <span class="rounded-full bg-green-50 px-3 py-1.5 font-semibold text-green-700">
           <span id="headerOrderCount">0</span> 筆訂單
         </span>
-        <button type="button" onclick="resetDemoData()" class="rounded-xl border border-slate-200 px-3 py-2 font-semibold hover:bg-slate-50" title="恢復內建測試資料">
-          重設測試資料
-        </button>
+        <!-- 歷史訂單頁不提供測試重設，以免覆寫本機紀錄。 -->
       </div>
     </div>
   </header>
@@ -120,12 +118,12 @@
           <div class="grid lg:grid-cols-[1.25fr_.75fr]">
             <div class="p-6 sm:p-8 lg:p-10">
               <div class="mb-4 inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-black text-green-800 shadow-sm"><span class="text-xl">🥭</span> 枋寮蔡爸爸・愛文芒果</div>
-              <h2 class="section-title text-4xl font-black leading-tight text-green-950 sm:text-5xl">把客人的芒果訊息<br><span class="text-orange-600">直接變成訂單</span></h2>
-              <p class="mt-4 max-w-2xl text-base font-bold leading-7 text-green-900/80 sm:text-lg">愛文芒果專用接單頁。客人從 LINE 或 Facebook 傳來姓名、電話、地址與箱數後，直接貼上即可快速整理。</p>
+              <h2 class="section-title text-4xl font-black leading-tight text-green-950 sm:text-5xl">編輯已儲存的<br><span class="text-orange-600">本機歷史訂單</span></h2>
+              <p class="mt-4 max-w-2xl text-base font-bold leading-7 text-green-900/80 sm:text-lg">從「訂單總覽與追蹤」選擇一筆既有訂單再編輯。新訂單請使用上方的客戶訂購表單，舊訂單資料不會自動帶入。</p>
               <div class="mt-6 grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-3">
-                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">1</span><span class="text-xs font-black text-slate-700 sm:text-sm">貼客人訊息</span></div>
-                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">2</span><span class="text-xs font-black text-slate-700 sm:text-sm">AI 幫你整理</span></div>
-                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">3</span><span class="text-xs font-black text-slate-700 sm:text-sm">確認並建單</span></div>
+                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">1</span><span class="text-xs font-black text-slate-700 sm:text-sm">選擇舊訂單</span></div>
+                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">2</span><span class="text-xs font-black text-slate-700 sm:text-sm">修改內容</span></div>
+                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">3</span><span class="text-xs font-black text-slate-700 sm:text-sm">儲存歷史修改</span></div>
               </div>
               <button type="button" onclick="document.getElementById('rawMessage').scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>document.getElementById('rawMessage').focus(),450);" class="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-4 text-lg font-black text-white shadow-lg shadow-orange-500/25 ring-4 ring-white/60 transition hover:brightness-105 sm:w-auto"><i data-lucide="message-square-text" class="h-6 w-6"></i>開始貼上訂購訊息</button>
             </div>
@@ -142,9 +140,9 @@
               <div>
                 <div class="mb-1 flex items-center gap-2 text-green-700">
                   <i data-lucide="bot" class="h-5 w-5"></i>
-                  <h2 class="text-2xl font-black text-slate-800">① 貼上客人訂購訊息</h2>
+                  <h2 class="text-2xl font-black text-slate-800">從舊訊息整理既有訂單</h2>
                 </div>
-                <p class="text-sm leading-6 text-slate-500">貼上 LINE／Facebook 訊息，自動整理姓名、電話、地址、愛文芒果規格、數量、付款方式與到貨日。</p>
+                <p class="text-sm leading-6 text-slate-500">先開啟一筆舊訂單，再貼上 LINE／Facebook 訊息協助修改。新訂單請使用上方表單。</p>
               </div>
               <button type="button" onclick="fillExampleMessage()" class="shrink-0 rounded-xl bg-orange-50 px-3 py-2 text-sm font-bold text-orange-700 hover:bg-orange-100">帶入範例</button>
             </div>
@@ -990,16 +988,6 @@
       reader.readAsText(file, 'utf-8');
     }
 
-    function resetDemoData() {
-      if (!confirm('確定要清除目前資料，並恢復 3 筆內建測試訂單嗎？')) return;
-      orders = structuredClone(sampleOrders);
-      localStorage.setItem(COUNTER_KEY, '3');
-      persistOrders();
-      renderOrders();
-      renderStats();
-      clearOrderForm();
-      showToast('已恢復內建測試資料');
-    }
 
     /* =============================
        初始化
