@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#15803d" />
+  <title>枋寮蔡爸爸｜本機歷史訂單</title>
+  <meta name="robots" content="noindex, nofollow" />
+
+  <!-- Tailwind CSS CDN：開啟網頁時需有網路，localStorage 與主要功能不需後端 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            fruit: {
+              green: '#2f7d32',
+              light: '#dcfce7',
+              orange: '#f59e0b',
+              cream: '#fff8e7',
+              ink: '#334155'
+            }
+          },
+          boxShadow: {
+            soft: '0 10px 30px rgba(21, 128, 61, 0.10)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html { scroll-behavior: smooth; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif; font-size: 17px; background: linear-gradient(180deg, #fffdf4 0%, #fff6da 52%, #f2fae9 100%); }
+    .safe-bottom { padding-bottom: max(10rem, calc(9rem + env(safe-area-inset-bottom))); }
+    .bottom-safe { padding-bottom: env(safe-area-inset-bottom); }
+    .nav-active { color: #166534; background: linear-gradient(135deg, #dcfce7, #f0fdf4); box-shadow: inset 0 0 0 1px #bbf7d0; }
+    .tab-active { color: #fff; background: #15803d; border-color: #15803d; }
+    .fade-in { animation: fadeIn .22s ease-out; }
+    .section-title { letter-spacing: -.02em; }
+    .soft-card { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+    .soft-card:hover { transform: translateY(-1px); border-color: #bbf7d0; box-shadow: 0 14px 34px rgba(21,128,61,.12); }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    input, textarea, select { font-size: 16px !important; }
+    .toast-show { opacity: 1 !important; transform: translate(-50%, 0) !important; }
+    @media print {
+      header, nav, .no-print { display: none !important; }
+      body { background: white !important; }
+      main { max-width: none !important; padding: 0 !important; }
+    }
+  </style>
+</head>
+
+<body class="min-h-screen bg-fruit-cream text-slate-700">
+  <!-- 頁首 -->
+  <header class="sticky top-0 z-30 border-b border-green-100 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 lg:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <div class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-green-600 to-lime-500 text-white shadow-soft">
+          <i data-lucide="apple" class="h-6 w-6"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="truncate text-lg font-black text-slate-800 sm:text-xl">枋寮蔡爸爸｜愛文芒果訂單助理</h1>
+          <p class="hidden text-xs text-slate-500 sm:block">產地直送愛文芒果｜快速接單｜出貨追蹤｜備貨統計</p>
+        </div>
+      </div>
+      <div class="hidden items-center gap-2 text-sm text-slate-500 sm:flex">
+        <span class="rounded-full bg-green-50 px-3 py-1.5 font-semibold text-green-700">
+          <span id="headerOrderCount">0</span> 筆訂單
+        </span>
+        <button type="button" onclick="resetDemoData()" class="rounded-xl border border-slate-200 px-3 py-2 font-semibold hover:bg-slate-50" title="恢復內建測試資料">
+          重設測試資料
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mx-auto flex max-w-7xl">
+    <!-- 電腦版左側導覽 -->
+    <aside class="sticky top-[69px] hidden h-[calc(100vh-69px)] w-64 shrink-0 border-r border-green-100 bg-white p-4 lg:block">
+      <nav class="space-y-2" aria-label="主要功能">
+        <a href="https://script.google.com/macros/s/AKfycbyp8sG9etS5oy-baDBXj05ofviBLqYmUPisxm6tkOHzouKqhp2ckcQfGk3uPUnUqBqR/exec" data-nav="assistant" class="desktop-nav nav-active flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-bold transition">
+          <i data-lucide="sparkles" class="h-5 w-5"></i>新增訂單
+        </a>
+        <button type="button" data-nav="orders" onclick="switchView('orders')" class="desktop-nav flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-bold text-slate-600 transition hover:bg-green-50">
+          <i data-lucide="package-search" class="h-5 w-5"></i>訂單總覽與追蹤
+        </button>
+        <button type="button" data-nav="stats" onclick="switchView('stats')" class="desktop-nav flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-bold text-slate-600 transition hover:bg-green-50">
+          <i data-lucide="chart-no-axes-combined" class="h-5 w-5"></i>統計與匯出
+        </button>
+      </nav>
+
+      <div class="mt-8 rounded-2xl border border-orange-100 bg-orange-50 p-4 text-sm">
+        <div class="mb-2 flex items-center gap-2 font-bold text-orange-700">
+          <i data-lucide="lightbulb" class="h-4 w-4"></i>使用提示
+        </div>
+        <p class="leading-6 text-slate-600">下方店家工具的資料只存在本機瀏覽器。客戶從上方訂購表單送出的資料會另外存入店家私人試算表。跨裝置移轉本機紀錄時，請使用 JSON 備份與還原。</p>
+      </div>
+    </aside>
+
+    <main class="safe-bottom w-full min-w-0 flex-1 p-4 sm:p-6 lg:pb-10">
+      <!-- A. AI 智慧下單 -->
+      <section id="view-assistant" class="view-section fade-in space-y-5">
+        <section aria-labelledby="mango-customer-heading" class="rounded-[2rem] border border-green-200 bg-white p-5 shadow-soft sm:p-7">
+          <div class="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p class="mb-1 text-sm font-bold text-green-700">枋寮蔡爸爸｜客戶訂購</p>
+              <h2 id="mango-customer-heading" class="text-2xl font-black text-green-950 sm:text-3xl">我要訂購愛文芒果</h2>
+              <p class="mt-2 max-w-xl text-sm font-medium leading-6 text-slate-700">選好規格和箱數，再填收件資料。送出後會取得訂單編號，店家將聯繫確認金額及配送。表單不收款。</p>
+            </div>
+            <a id="mango-customer-order" href="https://script.google.com/macros/s/AKfycbyp8sG9etS5oy-baDBXj05ofviBLqYmUPisxm6tkOHzouKqhp2ckcQfGk3uPUnUqBqR/exec" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-14 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-green-800 px-6 py-4 text-base font-black text-white transition hover:bg-green-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800 sm:w-auto">填寫客戶訂購表單 <span aria-hidden="true">↗</span></a>
+          </div>
+        </section>
+        <p class="px-2 text-sm font-bold text-slate-600">本機歷史訂單：保留舊資料查閱、編輯與匯出；新增訂單一律使用上方表單。</p>
+        <div class="overflow-hidden rounded-[2rem] border border-amber-200 bg-gradient-to-br from-[#fff3c4] via-[#ffe49a] to-[#dff5bf] shadow-soft">
+          <div class="grid lg:grid-cols-[1.25fr_.75fr]">
+            <div class="p-6 sm:p-8 lg:p-10">
+              <div class="mb-4 inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-black text-green-800 shadow-sm"><span class="text-xl">🥭</span> 枋寮蔡爸爸・愛文芒果</div>
+              <h2 class="section-title text-4xl font-black leading-tight text-green-950 sm:text-5xl">把客人的芒果訊息<br><span class="text-orange-600">直接變成訂單</span></h2>
+              <p class="mt-4 max-w-2xl text-base font-bold leading-7 text-green-900/80 sm:text-lg">愛文芒果專用接單頁。客人從 LINE 或 Facebook 傳來姓名、電話、地址與箱數後，直接貼上即可快速整理。</p>
+              <div class="mt-6 grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-3">
+                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">1</span><span class="text-xs font-black text-slate-700 sm:text-sm">貼客人訊息</span></div>
+                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">2</span><span class="text-xs font-black text-slate-700 sm:text-sm">AI 幫你整理</span></div>
+                <div class="rounded-2xl border border-white/70 bg-white/80 p-3 text-center shadow-sm"><span class="block text-2xl font-black text-orange-600">3</span><span class="text-xs font-black text-slate-700 sm:text-sm">確認並建單</span></div>
+              </div>
+              <button type="button" onclick="document.getElementById('rawMessage').scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>document.getElementById('rawMessage').focus(),450);" class="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-4 text-lg font-black text-white shadow-lg shadow-orange-500/25 ring-4 ring-white/60 transition hover:brightness-105 sm:w-auto"><i data-lucide="message-square-text" class="h-6 w-6"></i>開始貼上訂購訊息</button>
+            </div>
+            <div class="relative hidden min-h-[330px] overflow-hidden bg-gradient-to-br from-green-700 to-green-950 lg:block">
+              <div class="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-yellow-300/25"></div><div class="absolute -bottom-20 -left-12 h-60 w-60 rounded-full bg-lime-300/20"></div>
+              <div class="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-white"><div class="text-[7rem] leading-none drop-shadow-xl">🥭</div><p class="mt-3 text-3xl font-black">枋寮蔡爸爸</p><p class="mt-1 font-bold text-green-100">愛文芒果訂單小幫手</p><div class="mt-5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold">簡單接單・清楚出貨・快速統計</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="grid gap-5 xl:grid-cols-[1.05fr_1.35fr]">
+          <!-- 原始訊息解析 -->
+          <article class="soft-card rounded-3xl border border-green-100 bg-white p-4 shadow-soft sm:p-6">
+            <div class="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <div class="mb-1 flex items-center gap-2 text-green-700">
+                  <i data-lucide="bot" class="h-5 w-5"></i>
+                  <h2 class="text-2xl font-black text-slate-800">① 貼上客人訂購訊息</h2>
+                </div>
+                <p class="text-sm leading-6 text-slate-500">貼上 LINE／Facebook 訊息，自動整理姓名、電話、地址、愛文芒果規格、數量、付款方式與到貨日。</p>
+              </div>
+              <button type="button" onclick="fillExampleMessage()" class="shrink-0 rounded-xl bg-orange-50 px-3 py-2 text-sm font-bold text-orange-700 hover:bg-orange-100">帶入範例</button>
+            </div>
+
+            <label for="rawMessage" class="mb-2 block text-base font-black text-slate-700">1. 貼上客戶訂購訊息</label>
+            <textarea id="rawMessage" rows="9" class="w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 p-4 leading-7 outline-none transition focus:border-green-500 focus:ring-4 focus:ring-green-100" placeholder="例如：王小明 0912345678 高雄市三民區XX路10號 兩箱愛文芒果10斤裝 貨到付款 禮拜五到 到貨前請電話聯絡"></textarea>
+
+            <button type="button" onclick="parseOrderMessage()" class="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-4 text-lg font-black text-white ring-4 ring-amber-100 shadow-lg shadow-green-700/20 transition hover:brightness-105 active:scale-[.99]">
+              <i data-lucide="wand-sparkles" class="h-5 w-5"></i>② 幫我整理這筆訂單
+            </button>
+
+            <div id="parseNotice" class="mt-3 hidden rounded-2xl border p-3 text-sm leading-6"></div>
+
+            <div class="mt-5 border-t border-slate-100 pt-5">
+              <h3 class="mb-3 flex items-center gap-2 font-black text-slate-800">
+                <i data-lucide="mouse-pointer-click" class="h-4 w-4 text-orange-600"></i>直接點選愛文芒果規格快速加單
+              </h3>
+              <div id="quickFruitButtons" class="grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
+            </div>
+          </article>
+
+          <!-- 3. 確認訂單資料 -->
+          <article class="soft-card rounded-3xl border border-orange-100 bg-white p-4 shadow-soft sm:p-6">
+            <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="text-sm font-bold text-orange-600" id="formModeLabel">建立新訂單</p>
+                <h2 class="text-2xl font-black text-slate-800">③ 確認內容後建立訂單</h2>
+              </div>
+              <button type="button" onclick="clearOrderForm()" class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">
+                <i data-lucide="rotate-ccw" class="h-4 w-4"></i>清空
+              </button>
+            </div>
+
+            <form id="orderForm" onsubmit="saveOrder(event)" class="space-y-5">
+              <input type="hidden" id="editingOrderId" />
+
+              <div class="grid gap-4 sm:grid-cols-2">
+                <label class="block">
+                  <span class="mb-2 block text-base font-black">客戶姓名 <span class="text-red-500">*</span></span>
+                  <input id="customerName" required class="w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-green-500 focus:ring-4 focus:ring-green-100" placeholder="王小明" />
+                </label>
+                <label class="block">
+                  <span class="mb-2 block text-base font-black">聯絡電話 <span class="text-red-500">*</span></span>
+                  <input id="customerPhone" required inputmode="tel" class="w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-green-500 focus:ring-4 focus:ring-green-100" placeholder="0912345678" />
+                </label>
+              </div>
+
+              <label class="block">
+                <span class="mb-2 block text-base font-black">收件地址 <span class="text-red-500">*</span></span>
+                <input id="customerAddress" required class="w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-green-500 focus:ring-4 focus:ring-green-100" placeholder="高雄市三民區XX路10號" />
+              </label>
+
+              <div>
+                <div class="mb-3 flex items-center justify-between gap-2">
+                  <span class="text-sm font-bold">訂購品項與數量 <span class="text-red-500">*</span></span>
+                  <button type="button" onclick="addItemRow()" class="flex items-center gap-1 rounded-xl bg-green-50 px-3 py-2 text-sm font-black text-green-700 hover:bg-green-100">
+                    <i data-lucide="plus" class="h-4 w-4"></i>新增品項
+                  </button>
+                </div>
+                <div id="itemRows" class="space-y-3"></div>
+              </div>
+
+              <div class="grid gap-4 sm:grid-cols-2">
+                <label class="block">
+                  <span class="mb-2 block text-base font-black">付款方式</span>
+                  <select id="paymentMethod" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 outline-none focus:border-green-500 focus:ring-4 focus:ring-green-100">
+                    <option value="貨到付款">貨到付款</option>
+                    <option value="匯款">匯款</option>
+                    <option value="LINE Pay">LINE Pay</option>
+                  </select>
+                </label>
+                <label class="block">
+                  <span class="mb-2 block text-base font-black">希望到貨日</span>
+                  <input id="arrivalDate" type="date" class="w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-green-500 focus:ring-4 focus:ring-green-100" />
+                </label>
+              </div>
+
+              <label class="block">
+                <span class="mb-2 block text-base font-black">備註</span>
+                <textarea id="orderNotes" rows="3" class="w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-green-500 focus:ring-4 focus:ring-green-100" placeholder="例如：到貨前請先電話聯絡、禮盒包裝"></textarea>
+              </label>
+
+              <div class="flex items-center justify-between rounded-2xl bg-orange-50 px-4 py-4">
+                <span class="font-bold text-slate-600">訂單總金額</span>
+                <span class="text-2xl font-black text-orange-600" id="orderTotal">NT$ 0</span>
+              </div>
+
+              <button type="submit" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-green-700 to-emerald-600 px-5 py-4 text-lg font-black text-white ring-4 ring-green-100 shadow-lg shadow-orange-500/20 transition hover:brightness-105 active:scale-[.99]">
+                <i data-lucide="circle-check-big" class="h-6 w-6"></i><span id="saveButtonText">前往同一張訂購表單</span>
+              </button>
+            </form>
+          </article>
+        </div>
+      <div class="h-20 lg:hidden" aria-hidden="true"></div>
+        </section>
+
+      <!-- B. 訂單總覽 -->
+      <section id="view-orders" class="view-section hidden fade-in space-y-5">
+        <div class="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <p class="text-sm font-bold text-green-700">訂單管理中心</p>
+            <h2 class="text-2xl font-black text-slate-800">訂單總覽與狀態追蹤</h2>
+          </div>
+          <label class="relative block w-full xl:max-w-md">
+            <i data-lucide="search" class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"></i>
+            <input id="orderSearch" oninput="renderOrders()" class="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-11 pr-4 outline-none focus:border-green-500 focus:ring-4 focus:ring-green-100" placeholder="搜尋姓名、電話或愛文芒果規格" />
+          </label>
+        </div>
+
+        <div id="statusTabs" class="no-scrollbar flex gap-2 overflow-x-auto pb-1"></div>
+
+        <div id="orderCards" class="grid gap-4 xl:grid-cols-2"></div>
+        <div id="ordersEmpty" class="hidden rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
+          <i data-lucide="inbox" class="mx-auto mb-3 h-12 w-12 text-slate-300"></i>
+          <p class="font-black text-slate-700">目前沒有符合條件的訂單</p>
+          <p class="mt-1 text-sm text-slate-500">請調整篩選條件，或先建立一筆新訂單。</p>
+        </div>
+      </section>
+
+      <!-- C. 統計與匯出 -->
+      <section id="view-stats" class="view-section hidden fade-in space-y-5">
+        <div>
+          <p class="text-sm font-bold text-green-700">備貨與資料管理</p>
+          <h2 class="text-2xl font-black text-slate-800">即時統計與匯出</h2>
+        </div>
+
+        <div id="summaryCards" class="grid grid-cols-2 gap-3 lg:grid-cols-4"></div>
+
+        <div class="grid gap-5 xl:grid-cols-[1.25fr_.75fr]">
+          <article class="soft-card rounded-3xl border border-green-100 bg-white p-4 shadow-soft sm:p-6">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="flex items-center gap-2 text-xl font-black text-slate-800">
+                  <i data-lucide="warehouse" class="h-5 w-5 text-green-700"></i>待處理訂單備貨量
+                </h3>
+                <p class="mt-1 text-sm text-slate-500">依愛文芒果規格與單位彙總，避免將「箱」與「斤」混在一起。</p>
+              </div>
+              <button type="button" onclick="window.print()" class="no-print flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold hover:bg-slate-50">
+                <i data-lucide="printer" class="h-4 w-4"></i>列印
+              </button>
+            </div>
+            <div id="inventoryStats" class="grid gap-3 sm:grid-cols-2"></div>
+          </article>
+
+          <article class="soft-card rounded-3xl border border-orange-100 bg-white p-4 shadow-soft sm:p-6">
+            <h3 class="mb-4 flex items-center gap-2 text-xl font-black text-slate-800">
+              <i data-lucide="file-down" class="h-5 w-5 text-orange-600"></i>資料匯出與備份
+            </h3>
+
+            <div class="space-y-3">
+              <label class="block text-sm font-bold">CSV 匯出範圍</label>
+              <select id="csvScope" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 outline-none focus:border-orange-500 focus:ring-4 focus:ring-orange-100">
+                <option value="all">全部訂單</option>
+                <option value="pending">僅待處理訂單</option>
+              </select>
+              <button type="button" onclick="exportCSV()" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 px-4 py-3 font-black text-white hover:bg-orange-700">
+                <i data-lucide="sheet" class="h-5 w-5"></i>匯出 Excel（CSV）
+              </button>
+
+              <div class="my-5 border-t border-slate-100"></div>
+
+              <button type="button" onclick="exportJSON()" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-green-700 px-4 py-3 font-black text-white hover:bg-green-800">
+                <i data-lucide="download" class="h-5 w-5"></i>匯出 JSON 備份
+              </button>
+              <label class="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-green-300 bg-green-50 px-4 py-3 font-black text-green-700 hover:bg-green-100">
+                <i data-lucide="upload" class="h-5 w-5"></i>匯入 JSON 還原
+                <input id="jsonImport" type="file" accept="application/json,.json" class="hidden" onchange="importJSON(event)" />
+              </label>
+              <p class="text-xs leading-5 text-slate-500">匯入時會先確認，確認後以備份檔內容取代目前訂單。建議更換裝置前先匯出備份。</p>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 手機／平板底部導覽 -->
+  <nav class="bottom-safe fixed inset-x-0 bottom-0 z-40 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] border-t border-green-100 bg-white/95 backdrop-blur lg:hidden" aria-label="手機版主要功能">
+    <div class="grid grid-cols-3">
+      <a href="https://script.google.com/macros/s/AKfycbyp8sG9etS5oy-baDBXj05ofviBLqYmUPisxm6tkOHzouKqhp2ckcQfGk3uPUnUqBqR/exec" data-nav="assistant" class="mobile-nav nav-active flex min-h-16 flex-col items-center justify-center gap-1 px-2 py-2 text-xs font-black">
+        <i data-lucide="sparkles" class="h-5 w-5"></i><span>新增訂單</span>
+      </a>
+      <button type="button" data-nav="orders" onclick="switchView('orders')" class="mobile-nav flex min-h-16 flex-col items-center justify-center gap-1 px-2 py-2 text-xs font-black text-slate-500">
+        <i data-lucide="package-search" class="h-5 w-5"></i><span>訂單總覽</span>
+      </button>
+      <button type="button" data-nav="stats" onclick="switchView('stats')" class="mobile-nav flex min-h-16 flex-col items-center justify-center gap-1 px-2 py-2 text-xs font-black text-slate-500">
+        <i data-lucide="chart-no-axes-combined" class="h-5 w-5"></i><span>統計與匯出</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Toast 提示 -->
+  <div id="toast" aria-live="polite" class="pointer-events-none fixed bottom-24 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 translate-y-3 rounded-2xl bg-slate-900 px-4 py-3 text-center text-sm font-bold text-white opacity-0 shadow-2xl transition lg:bottom-8"></div>
+
+  <script>
+    /* =============================
+       基本設定與範例資料
+       ============================= */
+    const STORAGE_KEY = 'tsaiPapaAiwen_orders_v1';
+    const COUNTER_KEY = 'tsaiPapaAiwen_counter_v1';
+
+    const fruitCatalog = [
+      { name: '愛文芒果｜5斤裝', price: 650, unit: '箱', emoji: '🥭' },
+      { name: '愛文芒果｜10斤裝', price: 1150, unit: '箱', emoji: '🥭' },
+      { name: '愛文芒果｜大果禮盒', price: 980, unit: '箱', emoji: '🥭' },
+      { name: '愛文芒果｜家庭分享箱', price: 850, unit: '箱', emoji: '🥭' }
+    ];
+
+    const statusMap = {
+      pending: { label: '待處理', badge: 'bg-orange-100 text-orange-700', dot: 'bg-orange-500' },
+      shipped: { label: '已出貨', badge: 'bg-blue-100 text-blue-700', dot: 'bg-blue-500' },
+      completed: { label: '已完成', badge: 'bg-green-100 text-green-700', dot: 'bg-green-500' }
+    };
+
+    const sampleOrders = [];
+
+    let orders = loadOrders();
+    let currentStatusFilter = 'all';
+    let currentView = 'assistant';
+
+    function loadOrders() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (error) {
+        console.warn('讀取 localStorage 失敗：', error);
+      }
+      return [];
+    }
+
+    function persistOrders() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+      document.getElementById('headerOrderCount').textContent = orders.length;
+    }
+
+    /* =============================
+       共用介面功能
+       ============================= */
+    function switchView(view) {
+      currentView = view;
+      document.querySelectorAll('.view-section').forEach(section => section.classList.add('hidden'));
+      document.getElementById(`view-${view}`).classList.remove('hidden');
+
+      document.querySelectorAll('.desktop-nav, .mobile-nav').forEach(button => {
+        const active = button.dataset.nav === view;
+        button.classList.toggle('nav-active', active);
+        button.classList.toggle('text-slate-500', !active && button.classList.contains('mobile-nav'));
+        button.classList.toggle('text-slate-600', !active && button.classList.contains('desktop-nav'));
+      });
+
+      if (view === 'orders') renderOrders();
+      if (view === 'stats') renderStats();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      lucide.createIcons();
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.add('toast-show');
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove('toast-show'), 2600);
+    }
+
+    function escapeHTML(value = '') {
+      return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function formatCurrency(number) {
+      return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', maximumFractionDigits: 0 }).format(Number(number) || 0);
+    }
+
+    function formatDateTime(iso) {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return iso || '';
+      return new Intl.DateTimeFormat('zh-TW', {
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+      }).format(date);
+    }
+
+    function getOrderTotal(order) {
+      return (order.items || []).reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.price) || 0), 0);
+    }
+
+    function todayString(offsetDays = 0) {
+      const date = new Date();
+      date.setDate(date.getDate() + offsetDays);
+      return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
+    }
+
+    /* =============================
+       品項表單與快速 Key 單
+       ============================= */
+    function renderQuickFruitButtons() {
+      const box = document.getElementById('quickFruitButtons');
+      box.innerHTML = fruitCatalog.map(fruit => `
+        <button type="button" onclick='quickAddFruit(${JSON.stringify(fruit.name)})' class="flex min-h-12 items-center justify-between gap-2 rounded-2xl border border-green-100 bg-green-50 px-3 py-3 text-left transition hover:border-green-300 hover:bg-green-100 active:scale-[.98]">
+          <span class="font-black text-slate-700">${fruit.emoji} ${escapeHTML(fruit.name)}</span>
+          <span class="text-xs font-bold text-green-700">+1${fruit.unit}</span>
+        </button>
+      `).join('');
+    }
+
+    function addItemRow(item = {}) {
+      const defaults = fruitCatalog[0];
+      const selectedName = item.name || defaults.name;
+      const catalogItem = fruitCatalog.find(f => f.name === selectedName) || defaults;
+      const row = document.createElement('div');
+      row.className = 'item-row grid grid-cols-12 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3';
+      row.innerHTML = `
+        <label class="col-span-12 sm:col-span-4">
+          <span class="mb-1 block text-xs font-bold text-slate-500">愛文芒果規格</span>
+          <input list="fruitOptions" value="${escapeHTML(selectedName)}" oninput="syncCatalogDefaults(this); calculateTotal()" class="item-name w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-green-500" placeholder="愛文芒果規格" />
+        </label>
+        <label class="col-span-5 sm:col-span-2">
+          <span class="mb-1 block text-xs font-bold text-slate-500">數量</span>
+          <input type="number" min="0.1" step="0.1" value="${Number(item.quantity) || 1}" oninput="calculateTotal()" class="item-quantity w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-green-500" />
+        </label>
+        <label class="col-span-3 sm:col-span-2">
+          <span class="mb-1 block text-xs font-bold text-slate-500">單位</span>
+          <select onchange="calculateTotal()" class="item-unit w-full rounded-xl border border-slate-200 bg-white px-2 py-2.5 outline-none focus:border-green-500">
+            ${['箱', '斤', '盒', '袋', '顆'].map(unit => `<option value="${unit}" ${(item.unit || catalogItem.unit) === unit ? 'selected' : ''}>${unit}</option>`).join('')}
+          </select>
+        </label>
+        <label class="col-span-4 sm:col-span-3">
+          <span class="mb-1 block text-xs font-bold text-slate-500">單價</span>
+          <input type="number" min="0" step="1" value="${Number(item.price ?? catalogItem.price)}" oninput="calculateTotal()" class="item-price w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-green-500" />
+        </label>
+        <div class="col-span-12 flex items-center justify-between sm:col-span-1 sm:justify-end">
+          <span class="row-subtotal text-sm font-black text-orange-600 sm:hidden">小計 NT$ 0</span>
+          <button type="button" onclick="removeItemRow(this)" class="grid h-10 w-10 place-items-center rounded-xl text-red-500 hover:bg-red-50" aria-label="刪除此品項">
+            <i data-lucide="trash-2" class="h-4 w-4"></i>
+          </button>
+        </div>
+        <div class="col-span-12 hidden text-right text-xs font-bold text-orange-600 sm:block"><span class="row-subtotal">小計 NT$ 0</span></div>
+      `;
+      document.getElementById('itemRows').appendChild(row);
+      calculateTotal();
+      lucide.createIcons();
+    }
+
+    function syncCatalogDefaults(input) {
+      const row = input.closest('.item-row');
+      const fruit = fruitCatalog.find(f => f.name === input.value.trim());
+      if (!fruit) return;
+      row.querySelector('.item-unit').value = fruit.unit;
+      row.querySelector('.item-price').value = fruit.price;
+    }
+
+    function removeItemRow(button) {
+      const rows = document.querySelectorAll('.item-row');
+      if (rows.length === 1) {
+        showToast('訂單至少需保留一個品項');
+        return;
+      }
+      button.closest('.item-row').remove();
+      calculateTotal();
+    }
+
+    function quickAddFruit(name) {
+      const fruit = fruitCatalog.find(f => f.name === name);
+      if (!fruit) return;
+      const rows = [...document.querySelectorAll('.item-row')];
+      const existing = rows.find(row => row.querySelector('.item-name').value.trim() === name && row.querySelector('.item-unit').value === fruit.unit);
+      if (existing) {
+        const quantityInput = existing.querySelector('.item-quantity');
+        quantityInput.value = (Number(quantityInput.value) || 0) + 1;
+      } else {
+        addItemRow({ name: fruit.name, quantity: 1, unit: fruit.unit, price: fruit.price });
+      }
+      calculateTotal();
+      showToast(`已加入 ${fruit.name} 1${fruit.unit}`);
+    }
+
+    function calculateTotal() {
+      let total = 0;
+      document.querySelectorAll('.item-row').forEach(row => {
+        const quantity = Number(row.querySelector('.item-quantity').value) || 0;
+        const price = Number(row.querySelector('.item-price').value) || 0;
+        const subtotal = quantity * price;
+        total += subtotal;
+        row.querySelectorAll('.row-subtotal').forEach(el => { el.textContent = `小計 ${formatCurrency(subtotal)}`; });
+      });
+      document.getElementById('orderTotal').textContent = formatCurrency(total);
+    }
+
+    function collectItemsFromForm() {
+      return [...document.querySelectorAll('.item-row')].map(row => ({
+        name: row.querySelector('.item-name').value.trim(),
+        quantity: Number(row.querySelector('.item-quantity').value),
+        unit: row.querySelector('.item-unit').value,
+        price: Number(row.querySelector('.item-price').value)
+      })).filter(item => item.name && item.quantity > 0);
+    }
+
+    /* =============================
+       模擬 AI 文字解析器
+       ============================= */
+    const chineseNumbers = { '零': 0, '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
+
+    function chineseNumberToValue(text) {
+      if (!text) return 1;
+      if (/^\d+(?:\.\d+)?$/.test(text)) return Number(text);
+      if (text === '十') return 10;
+      if (text.includes('十')) {
+        const [before, after] = text.split('十');
+        return (before ? (chineseNumbers[before] || 1) : 1) * 10 + (after ? (chineseNumbers[after] || 0) : 0);
+      }
+      return chineseNumbers[text] ?? 1;
+    }
+
+    function parseOrderMessage() {
+      const raw = document.getElementById('rawMessage').value.trim();
+      const notice = document.getElementById('parseNotice');
+      if (!raw) {
+        notice.className = 'mt-3 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-700';
+        notice.textContent = '請先貼上客戶的訂購訊息。';
+        notice.classList.remove('hidden');
+        return;
+      }
+
+      // 電話：支援 09xx、02、03、04、05、06、07、08 等常見格式
+      const phoneMatch = raw.match(/(?:\+?886[-\s]?)?(?:0?9\d{2}[-\s]?\d{3}[-\s]?\d{3}|0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4})/);
+      const phone = phoneMatch ? phoneMatch[0].replace(/[\s-]/g, '').replace(/^886/, '0') : '';
+
+      // 姓名：優先找電話前方 2～4 個中文字；找不到則取訊息開頭
+      let name = '';
+      if (phoneMatch) {
+        const beforePhone = raw.slice(0, phoneMatch.index).trim().split(/[\s,，、\n]+/).filter(Boolean);
+        name = [...beforePhone].reverse().find(token => /^[\u4e00-\u9fff]{2,4}$/.test(token)) || '';
+      }
+      if (!name) {
+        const nameMatch = raw.match(/(?:姓名|收件人|客戶)[:：\s]*([\u4e00-\u9fff]{2,4})/);
+        name = nameMatch?.[1] || raw.match(/^([\u4e00-\u9fff]{2,4})(?=\s|，|,)/)?.[1] || '';
+      }
+
+      // 地址：從縣市起抓取，到品項、付款或到貨關鍵字前停止
+      const addressMatch = raw.match(/((?:台|臺)北市|新北市|桃園市|台中市|臺中市|台南市|臺南市|高雄市|基隆市|新竹市|嘉義市|新竹縣|苗栗縣|彰化縣|南投縣|雲林縣|嘉義縣|屏東縣|宜蘭縣|花蓮縣|台東縣|臺東縣|澎湖縣|金門縣|連江縣)[^\n，,]*(?=(?:\d+(?:箱|斤|盒|袋|顆)|[一二兩三四五六七八九十]+(?:箱|斤|盒|袋|顆)|匯款|貨到付款|LINE\s*Pay|到貨|送達|$))/i);
+      let address = addressMatch ? addressMatch[0].trim() : '';
+      fruitCatalog.forEach(f => { address = address.replace(new RegExp(`(?:\d+|[一二兩三四五六七八九十]+)?(?:箱|斤|盒|袋|顆)?${f.name}.*$`), '').trim(); });
+
+      // 解析品項，支援「兩箱愛文芒果」與「愛文芒果兩箱」兩種語序
+      const parsedItems = [];
+      // 枋寮蔡爸爸只販售愛文芒果：若訊息只寫「愛文芒果」而未寫規格，預設帶入 10斤裝，之後仍可手動修改。
+      const hasSpecificAiwenSpec = fruitCatalog.some(fruit => raw.includes(fruit.name) || raw.includes(fruit.name.replace('愛文芒果｜', '愛文芒果')));
+      if (/愛文芒果|芒果/.test(raw) && !hasSpecificAiwenSpec) {
+        const qtyMatch = raw.match(/(\d+(?:\.\d+)?|[一二兩三四五六七八九十]+)\s*(箱)?\s*(?:愛文)?芒果/);
+        parsedItems.push({ name: '愛文芒果｜10斤裝', quantity: qtyMatch ? chineseNumberToValue(qtyMatch[1]) : 1, unit: '箱', price: 1150 });
+      }
+      fruitCatalog.forEach(fruit => {
+        const aliases = [fruit.name, fruit.name.replace('｜', ''), fruit.name.replace('愛文芒果｜', '愛文芒果')];
+        const escaped = aliases.map(a => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+        const beforePattern = new RegExp(`(\\d+(?:\\.\\d+)?|[一二兩三四五六七八九十]+)\\s*(箱|斤|盒|袋|顆)?\\s*${escaped}`, 'i');
+        const afterPattern = new RegExp(`${escaped}\\s*(\\d+(?:\\.\\d+)?|[一二兩三四五六七八九十]+)\\s*(箱|斤|盒|袋|顆)?`, 'i');
+        const simplePattern = new RegExp(escaped, 'i');
+        const match = raw.match(beforePattern) || raw.match(afterPattern);
+        if (match || simplePattern.test(raw)) {
+          if (!parsedItems.some(item => item.name === fruit.name)) parsedItems.push({
+            name: fruit.name,
+            quantity: match ? chineseNumberToValue(match[1]) : 1,
+            unit: match?.[2] || fruit.unit,
+            price: fruit.price
+          });
+        }
+      });
+
+      // 付款方式
+      let payment = '貨到付款';
+      if (/LINE\s*Pay/i.test(raw)) payment = 'LINE Pay';
+      else if (/匯款|轉帳|已匯/.test(raw)) payment = '匯款';
+      else if (/貨到付款|到付|COD/i.test(raw)) payment = '貨到付款';
+
+      // 希望到貨日：可解析 yyyy/mm/dd、m/d、今天、明天、後天、週幾／禮拜幾
+      let arrivalDate = '';
+      const fullDate = raw.match(/(20\d{2})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?/);
+      const shortDate = raw.match(/(?<!\d)(\d{1,2})[\/\-.月](\d{1,2})日?/);
+      if (fullDate) {
+        arrivalDate = `${fullDate[1]}-${String(fullDate[2]).padStart(2, '0')}-${String(fullDate[3]).padStart(2, '0')}`;
+      } else if (shortDate) {
+        const now = new Date();
+        let year = now.getFullYear();
+        const candidate = new Date(year, Number(shortDate[1]) - 1, Number(shortDate[2]));
+        if (candidate < new Date(now.getFullYear(), now.getMonth(), now.getDate())) year += 1;
+        arrivalDate = `${year}-${String(shortDate[1]).padStart(2, '0')}-${String(shortDate[2]).padStart(2, '0')}`;
+      } else if (/後天/.test(raw)) arrivalDate = todayString(2);
+      else if (/明天/.test(raw)) arrivalDate = todayString(1);
+      else if (/今天/.test(raw)) arrivalDate = todayString(0);
+      else {
+        const weekdayMatch = raw.match(/(?:週|周|禮拜|星期)([一二三四五六日天])/);
+        if (weekdayMatch) {
+          const weekdayMap = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 0, '天': 0 };
+          const target = weekdayMap[weekdayMatch[1]];
+          const now = new Date();
+          let diff = (target - now.getDay() + 7) % 7;
+          if (diff === 0) diff = 7;
+          arrivalDate = todayString(diff);
+        }
+      }
+
+      document.getElementById('customerName').value = name;
+      document.getElementById('customerPhone').value = phone;
+      document.getElementById('customerAddress').value = address;
+      document.getElementById('paymentMethod').value = payment;
+      document.getElementById('arrivalDate').value = arrivalDate;
+
+      document.getElementById('itemRows').innerHTML = '';
+      (parsedItems.length ? parsedItems : [{}]).forEach(addItemRow);
+
+      const recognized = [name && '姓名', phone && '電話', address && '地址', parsedItems.length && `${parsedItems.length} 項水果`, payment && '付款方式', arrivalDate && '到貨日'].filter(Boolean);
+      const missing = [!name && '姓名', !phone && '電話', !address && '地址', !parsedItems.length && '愛文芒果規格'].filter(Boolean);
+      notice.className = `mt-3 rounded-2xl border p-3 text-sm leading-6 ${missing.length ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-green-200 bg-green-50 text-green-800'}`;
+      notice.innerHTML = `<strong>解析完成：</strong>${recognized.join('、') || '未辨識到明確欄位'}。${missing.length ? `<br>請人工確認：${missing.join('、')}。` : '請確認內容後建立訂單。'}`;
+      notice.classList.remove('hidden');
+      showToast('智慧解析完成，請確認表單內容');
+    }
+
+    function fillExampleMessage() {
+      document.getElementById('rawMessage').value = '王小明 0912345678 高雄市三民區建工路10號 兩箱愛文芒果10斤裝 貨到付款 禮拜五到 到貨前請電話聯絡';
+    }
+
+    /* =============================
+       訂單新增、編輯與刪除
+       ============================= */
+    function generateOrderId() {
+      const now = new Date();
+      const datePart = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }).replaceAll('-', '');
+      const counter = (Number(localStorage.getItem(COUNTER_KEY)) || orders.length) + 1;
+      localStorage.setItem(COUNTER_KEY, String(counter));
+      return `MG${datePart}${String(counter).padStart(3, '0')}`;
+    }
+
+    function saveOrder(event) {
+      event.preventDefault();
+      const archiveId = document.getElementById('editingOrderId').value;
+      if (!archiveId || !orders.some(order => order.id === archiveId)) {
+        showToast('這裡只管理本機歷史訂單，請用同一張訂購表單新增。');
+        window.location.assign(document.getElementById('mango-customer-order').href);
+        return;
+      }
+      const items = collectItemsFromForm();
+      if (!items.length) {
+        showToast('請至少填寫一個有效品項與數量');
+        return;
+      }
+
+      const editingId = document.getElementById('editingOrderId').value;
+      const existing = orders.find(order => order.id === editingId);
+      const payload = {
+        id: existing?.id || generateOrderId(),
+        createdAt: existing?.createdAt || new Date().toISOString(),
+        customerName: document.getElementById('customerName').value.trim(),
+        phone: document.getElementById('customerPhone').value.trim(),
+        address: document.getElementById('customerAddress').value.trim(),
+        items,
+        payment: document.getElementById('paymentMethod').value,
+        arrivalDate: document.getElementById('arrivalDate').value,
+        status: existing?.status || 'pending',
+        notes: document.getElementById('orderNotes').value.trim()
+      };
+
+      if (existing) {
+        orders = orders.map(order => order.id === editingId ? payload : order);
+        showToast(`訂單 ${payload.id} 已更新`);
+      } else {
+        orders.unshift(payload);
+        showToast(`訂單 ${payload.id} 已建立`);
+      }
+      persistOrders();
+      clearOrderForm();
+      switchView('orders');
+    }
+
+    function editOrder(id) {
+      const order = orders.find(item => item.id === id);
+      if (!order) return;
+      document.getElementById('editingOrderId').value = order.id;
+      document.getElementById('customerName').value = order.customerName;
+      document.getElementById('customerPhone').value = order.phone;
+      document.getElementById('customerAddress').value = order.address;
+      document.getElementById('paymentMethod').value = order.payment;
+      document.getElementById('arrivalDate').value = order.arrivalDate || '';
+      document.getElementById('orderNotes').value = order.notes || '';
+      document.getElementById('itemRows').innerHTML = '';
+      order.items.forEach(addItemRow);
+      document.getElementById('formModeLabel').textContent = `編輯訂單 ${order.id}`;
+      document.getElementById('saveButtonText').textContent = '儲存修改';
+      switchView('assistant');
+    }
+
+    function clearOrderForm() {
+      document.getElementById('orderForm').reset();
+      document.getElementById('editingOrderId').value = '';
+      document.getElementById('itemRows').innerHTML = '';
+      addItemRow();
+      document.getElementById('formModeLabel').textContent = '編輯本機歷史訂單';
+      document.getElementById('saveButtonText').textContent = '前往同一張訂購表單';
+      document.getElementById('parseNotice').classList.add('hidden');
+      calculateTotal();
+    }
+
+    function deleteOrder(id) {
+      const order = orders.find(item => item.id === id);
+      if (!order) return;
+      if (!confirm(`確定要刪除 ${order.customerName} 的訂單 ${id} 嗎？此動作無法復原。`)) return;
+      orders = orders.filter(item => item.id !== id);
+      persistOrders();
+      renderOrders();
+      renderStats();
+      showToast('訂單已刪除');
+    }
+
+    function updateOrderStatus(id, nextStatus) {
+      orders = orders.map(order => order.id === id ? { ...order, status: nextStatus } : order);
+      persistOrders();
+      renderOrders();
+      renderStats();
+      showToast(`訂單已更新為「${statusMap[nextStatus].label}」`);
+    }
+
+    /* =============================
+       訂單總覽與狀態篩選
+       ============================= */
+    function renderStatusTabs() {
+      const filters = [
+        { key: 'all', label: '全部訂單' },
+        { key: 'pending', label: '待處理（新訂單）' },
+        { key: 'shipped', label: '已出貨' },
+        { key: 'completed', label: '已完成' }
+      ];
+      document.getElementById('statusTabs').innerHTML = filters.map(filter => {
+        const count = filter.key === 'all' ? orders.length : orders.filter(order => order.status === filter.key).length;
+        return `<button type="button" onclick="setStatusFilter('${filter.key}')" class="shrink-0 rounded-full border px-4 py-2.5 text-sm font-black transition ${currentStatusFilter === filter.key ? 'tab-active' : 'border-slate-200 bg-white text-slate-600 hover:border-green-300'}">${filter.label} <span class="ml-1 opacity-80">${count}</span></button>`;
+      }).join('');
+    }
+
+    function setStatusFilter(filter) {
+      currentStatusFilter = filter;
+      renderOrders();
+    }
+
+    function renderOrders() {
+      renderStatusTabs();
+      const query = document.getElementById('orderSearch').value.trim().toLowerCase();
+      const filtered = orders.filter(order => {
+        const matchStatus = currentStatusFilter === 'all' || order.status === currentStatusFilter;
+        const searchable = [order.customerName, order.phone, order.address, order.id, ...(order.items || []).map(item => item.name)].join(' ').toLowerCase();
+        return matchStatus && searchable.includes(query);
+      });
+
+      const container = document.getElementById('orderCards');
+      const empty = document.getElementById('ordersEmpty');
+      empty.classList.toggle('hidden', filtered.length > 0);
+      container.innerHTML = filtered.map(order => {
+        const status = statusMap[order.status] || statusMap.pending;
+        const nextAction = order.status === 'pending'
+          ? `<button type="button" onclick="updateOrderStatus('${order.id}', 'shipped')" class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2 font-black text-white hover:bg-blue-700"><i data-lucide="truck" class="h-4 w-4"></i>標記出貨</button>`
+          : order.status === 'shipped'
+            ? `<button type="button" onclick="updateOrderStatus('${order.id}', 'completed')" class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-green-700 px-3 py-2 font-black text-white hover:bg-green-800"><i data-lucide="circle-check" class="h-4 w-4"></i>完成訂單</button>`
+            : `<button type="button" onclick="updateOrderStatus('${order.id}', 'pending')" class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 font-black text-slate-600 hover:bg-slate-50"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>改回待處理</button>`;
+
+        return `
+          <article class="rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5">
+            <div class="mb-4 flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                  <span class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-black ${status.badge}"><span class="h-2 w-2 rounded-full ${status.dot}"></span>${status.label}</span>
+                  <span class="text-xs font-bold text-slate-400">${escapeHTML(order.id)}</span>
+                </div>
+                <h3 class="truncate text-lg font-black text-slate-800">${escapeHTML(order.customerName)}</h3>
+                <p class="mt-1 text-sm text-slate-500">建立：${escapeHTML(formatDateTime(order.createdAt))}</p>
+              </div>
+              <div class="text-right">
+                <p class="text-xs font-bold text-slate-400">總金額</p>
+                <p class="text-xl font-black text-orange-600">${formatCurrency(getOrderTotal(order))}</p>
+              </div>
+            </div>
+
+            <div class="grid gap-2 rounded-2xl bg-slate-50 p-3 text-sm sm:grid-cols-2">
+              <p class="flex items-start gap-2"><i data-lucide="phone" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><a class="font-semibold hover:text-green-700" href="tel:${escapeHTML(order.phone)}">${escapeHTML(order.phone)}</a></p>
+              <p class="flex items-start gap-2 sm:col-span-2"><i data-lucide="map-pin" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><span>${escapeHTML(order.address)}</span></p>
+              <p class="flex items-start gap-2"><i data-lucide="wallet-cards" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><span>${escapeHTML(order.payment)}</span></p>
+              <p class="flex items-start gap-2"><i data-lucide="calendar-days" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><span>${escapeHTML(order.arrivalDate || '未指定到貨日')}</span></p>
+            </div>
+
+            <div class="my-4 space-y-2">
+              ${(order.items || []).map(item => `
+                <div class="flex items-center justify-between gap-3 text-sm">
+                  <span class="font-bold text-slate-700">${escapeHTML(item.name)} × ${Number(item.quantity)}${escapeHTML(item.unit)}</span>
+                  <span class="shrink-0 text-slate-500">${formatCurrency(Number(item.quantity) * Number(item.price))}</span>
+                </div>
+              `).join('')}
+            </div>
+
+            ${order.notes ? `<p class="mb-4 rounded-xl border border-orange-100 bg-orange-50 px-3 py-2 text-sm text-orange-800"><strong>備註：</strong>${escapeHTML(order.notes)}</p>` : ''}
+
+            <div class="flex flex-wrap gap-2">
+              ${nextAction}
+              <button type="button" onclick="editOrder('${order.id}')" class="grid min-h-11 min-w-11 place-items-center rounded-xl border border-slate-200 bg-white px-3 text-slate-600 hover:bg-slate-50" aria-label="編輯訂單"><i data-lucide="pencil" class="h-4 w-4"></i></button>
+              <button type="button" onclick="deleteOrder('${order.id}')" class="grid min-h-11 min-w-11 place-items-center rounded-xl border border-red-100 bg-red-50 px-3 text-red-600 hover:bg-red-100" aria-label="刪除訂單"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+            </div>
+          </article>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    /* =============================
+       統計看板
+       ============================= */
+    function renderStats() {
+      const pendingOrders = orders.filter(order => order.status === 'pending');
+      const shippedOrders = orders.filter(order => order.status === 'shipped');
+      const completedOrders = orders.filter(order => order.status === 'completed');
+      const totalRevenue = orders.reduce((sum, order) => sum + getOrderTotal(order), 0);
+
+      const cards = [
+        { label: '全部訂單', value: orders.length, icon: 'shopping-basket', color: 'bg-slate-100 text-slate-700' },
+        { label: '待處理', value: pendingOrders.length, icon: 'clock-3', color: 'bg-orange-100 text-orange-700' },
+        { label: '已出貨', value: shippedOrders.length, icon: 'truck', color: 'bg-blue-100 text-blue-700' },
+        { label: '訂單總額', value: formatCurrency(totalRevenue), icon: 'badge-dollar-sign', color: 'bg-green-100 text-green-700' }
+      ];
+      document.getElementById('summaryCards').innerHTML = cards.map(card => `
+        <article class="rounded-2xl border border-slate-100 bg-white p-4 shadow-soft">
+          <div class="mb-3 grid h-10 w-10 place-items-center rounded-xl ${card.color}"><i data-lucide="${card.icon}" class="h-5 w-5"></i></div>
+          <p class="text-xs font-bold text-slate-500">${card.label}</p>
+          <p class="mt-1 truncate text-xl font-black text-slate-800 sm:text-2xl">${card.value}</p>
+        </article>
+      `).join('');
+
+      const inventory = {};
+      pendingOrders.forEach(order => {
+        (order.items || []).forEach(item => {
+          const key = `${item.name}__${item.unit}`;
+          if (!inventory[key]) inventory[key] = { name: item.name, unit: item.unit, quantity: 0, orderCount: 0 };
+          inventory[key].quantity += Number(item.quantity) || 0;
+          inventory[key].orderCount += 1;
+        });
+      });
+
+      const inventoryItems = Object.values(inventory).sort((a, b) => b.quantity - a.quantity);
+      document.getElementById('inventoryStats').innerHTML = inventoryItems.length ? inventoryItems.map(item => {
+        const catalog = fruitCatalog.find(f => f.name === item.name);
+        return `
+          <div class="flex items-center justify-between gap-3 rounded-2xl border border-green-100 bg-green-50 p-4">
+            <div class="min-w-0">
+              <p class="truncate font-black text-slate-800">${catalog?.emoji || '🍎'} ${escapeHTML(item.name)}</p>
+              <p class="mt-1 text-xs font-semibold text-slate-500">來自 ${item.orderCount} 筆訂單</p>
+            </div>
+            <p class="shrink-0 text-2xl font-black text-green-700">${Number(item.quantity).toLocaleString('zh-TW')}<span class="ml-1 text-sm">${escapeHTML(item.unit)}</span></p>
+          </div>
+        `;
+      }).join('') : `<div class="sm:col-span-2 rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">目前沒有待處理訂單，因此無需備貨。</div>`;
+      lucide.createIcons();
+    }
+
+    /* =============================
+       CSV、JSON 匯出與匯入
+       ============================= */
+    function downloadBlob(content, type, filename) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function csvCell(value) {
+      const text = String(value ?? '').replaceAll('"', '""');
+      return `"${text}"`;
+    }
+
+    function exportCSV() {
+      const scope = document.getElementById('csvScope').value;
+      const data = scope === 'pending' ? orders.filter(order => order.status === 'pending') : orders;
+      if (!data.length) {
+        showToast('目前沒有可匯出的訂單');
+        return;
+      }
+      const headers = ['訂單編號', '建立日期', '客戶姓名', '電話', '地址', '訂購明細', '總金額', '付款方式', '訂單狀態', '備註'];
+      const rows = data.map(order => [
+        order.id,
+        formatDateTime(order.createdAt),
+        order.customerName,
+        order.phone,
+        order.address,
+        (order.items || []).map(item => `${item.name} ${item.quantity}${item.unit}（單價${item.price}）`).join('；'),
+        getOrderTotal(order),
+        order.payment,
+        statusMap[order.status]?.label || order.status,
+        [order.arrivalDate ? `希望到貨日：${order.arrivalDate}` : '', order.notes || ''].filter(Boolean).join('；')
+      ]);
+      const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+      downloadBlob(csv, 'text/csv;charset=utf-8', `愛文芒果訂單_${scope === 'pending' ? '待處理' : '全部'}_${todayString()}.csv`);
+      showToast(`已匯出 ${data.length} 筆 CSV 訂單`);
+    }
+
+    function exportJSON() {
+      const backup = {
+        app: '枋寮蔡爸爸｜愛文芒果訂單助理',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        orders
+      };
+      downloadBlob(JSON.stringify(backup, null, 2), 'application/json;charset=utf-8', `愛文芒果訂單備份_${todayString()}.json`);
+      showToast('JSON 備份已匯出');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const incoming = Array.isArray(parsed) ? parsed : parsed.orders;
+          if (!Array.isArray(incoming) || !incoming.every(order => order.id && order.customerName && Array.isArray(order.items))) {
+            throw new Error('備份格式不正確');
+          }
+          if (!confirm(`備份檔含 ${incoming.length} 筆訂單。確定要取代目前的 ${orders.length} 筆訂單嗎？`)) return;
+          orders = incoming;
+          persistOrders();
+          renderOrders();
+          renderStats();
+          showToast(`已還原 ${orders.length} 筆訂單`);
+        } catch (error) {
+          alert(`匯入失敗：${error.message}`);
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function resetDemoData() {
+      if (!confirm('確定要清除目前資料，並恢復 3 筆內建測試訂單嗎？')) return;
+      orders = structuredClone(sampleOrders);
+      localStorage.setItem(COUNTER_KEY, '3');
+      persistOrders();
+      renderOrders();
+      renderStats();
+      clearOrderForm();
+      showToast('已恢復內建測試資料');
+    }
+
+    /* =============================
+       初始化
+       ============================= */
+    document.addEventListener('DOMContentLoaded', () => {
+      // datalist 提供手動輸入愛文芒果規格時的建議
+      const datalist = document.createElement('datalist');
+      datalist.id = 'fruitOptions';
+      datalist.innerHTML = fruitCatalog.map(fruit => `<option value="${escapeHTML(fruit.name)}"></option>`).join('');
+      document.body.appendChild(datalist);
+
+      renderQuickFruitButtons();
+      addItemRow();
+      document.getElementById('headerOrderCount').textContent = orders.length;
+      switchView('orders');
+      renderOrders();
+      renderStats();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
