@@ -13,7 +13,7 @@
 .eyebrow{font-weight:800;color:var(--green);margin:0 0 .4rem}.hero h1{margin:0 0 .7rem;font-size:clamp(2.15rem,7vw,4rem);line-height:1.1;letter-spacing:-.035em}.lead{margin:.6rem 0 1.35rem;max-width:37rem;color:var(--muted)}
 .cta{display:inline-flex;gap:.65rem;min-height:52px;padding:.65rem 1.15rem;align-items:center;justify-content:center;background:var(--green);color:white;border-radius:13px;text-decoration:none;font-weight:850}
 .cta:hover{background:#0f4f31}.cta:focus-visible,a:focus-visible{outline:3px solid #975600;outline-offset:4px}
-.products{margin:2rem 0 1.8rem}.products h2{font-size:1.3rem;margin:0 0 .65rem}.products ul{margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;list-style:none}.products li{background:white;border:1px solid var(--line);border-radius:12px;padding:.65rem .9rem;font-weight:750}
+.products{margin:2rem 0 1.8rem}.products h2{font-size:1.3rem;margin:0 0 .65rem}.products ul{margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;list-style:none}.products li{background:white;border:1px solid var(--line);border-radius:12px;padding:.65rem .9rem;font-weight:750;display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;flex-wrap:wrap}.products .price{color:var(--green);font-size:1.15rem;font-weight:850}.products .note{margin:.7rem 0 0;color:var(--muted);font-size:.95rem;font-weight:700}
 .help{padding:1rem 0 1.35rem;border-top:1px solid var(--line);color:var(--muted);margin:0}.bottom{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1.2rem 0 2rem;font-size:.86rem;color:var(--muted)}.bottom a{color:var(--green);text-underline-offset:3px}
 @media(max-width:470px){.cta{width:100%}.products li{padding:.5rem .6rem}.bottom{gap:.55rem}}
 </style>
@@ -24,15 +24,16 @@
   <section class="hero" aria-labelledby="order-title">
     <p class="eyebrow">屏東枋寮</p>
     <h1 id="order-title">愛文芒果訂購</h1>
-    <p class="lead">請在同一份表單選擇規格與箱數、填寫收件資料。送出後會顯示訂單編號，由店家聯繫確認金額及配送。</p>
+    <p class="lead">請在同一份表單選擇規格與箱數、填寫收件資料。送出後會顯示訂單編號，由店家聯繫確認配送。價格均已含運費。</p>
     <a id="mango-customer-order" class="cta" href="https://script.google.com/macros/s/AKfycbyp8sG9etS5oy-baDBXj05ofviBLqYmUPisxm6tkOHzouKqhp2ckcQfGk3uPUnUqBqR/exec">填寫訂購表單 <span aria-hidden="true">↗</span></a>
   </section>
   <section class="products" aria-labelledby="spec-title">
     <h2 id="spec-title">可選規格</h2>
-    <ul><li>5 斤裝</li><li>10 斤裝</li><li>大果禮盒</li><li>家庭分享箱</li></ul>
+    <ul><li>5 斤裝<span class="price">NT$600</span></li><li>10 斤裝<span class="price">NT$1,100</span></li></ul>
+    <p class="note">※ 以上價格均已含運費。</p>
   </section>
   <p class="help">表單不收款。姓名、電話和地址只提供給店家，用於確認、配送與售後處理。</p>
 </main>
-<footer class="wrap bottom"><span>枋寮蔡爸爸愛文芒果</span><a href="./historical-orders.html">店家：查閱本機歷史訂單</a></footer>
+<footer class="wrap bottom"><span>枋寮蔡爸爸愛文芒果</span><a href="./historical-orders.html">店家：訂單管理中心</a></footer>
 </body>
 </html>
