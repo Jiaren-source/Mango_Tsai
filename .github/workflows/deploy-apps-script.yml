@@ -87,7 +87,7 @@ jobs:
         run: |
           url="https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec"
           sleep 5
-          body=$(curl -sL -X POST -H 'Content-Type: text/plain' --data '{"action":"orders","token":"__deploy_check__"}' "$url")
+          body=$(curl -sL -H 'Content-Type: text/plain' --data '{"action":"orders","token":"__deploy_check__"}' "$url")
           echo "$body" | head -c 300; echo
           echo "$body" | grep -q '"ok":false' || { echo "::error::正式網址沒有回傳 JSON，部署可能沒有生效"; exit 1; }
           curl -sL "$url" | grep -q '愛文芒果訂購' || { echo "::error::客戶表單頁打不開"; exit 1; }
