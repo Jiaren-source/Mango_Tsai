@@ -41,7 +41,8 @@ function createSheet(headers, rows = [], validation = SHEET_VALIDATION) {
   };
 }
 
-function loadGas({ sheet, props = {}, mails = [] } = {}) {
+function loadGas(opts = {}) {
+  const { sheet, props = {}, mails = [] } = opts;
   const cache = new Map();
   const ctx = {
     console,
@@ -49,8 +50,8 @@ function loadGas({ sheet, props = {}, mails = [] } = {}) {
     SpreadsheetApp: { openById: () => ({ getSheetByName: name => (name === '訂單明細' ? sheet : null) }), flush: () => {} },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {} }) },
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k) ?? null, put: (k, v) => cache.set(k, v) }) },
-    MailApp: { sendEmail: m => mails.push(m) },
-    Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
+    MailApp: { sendEmail: m => { if (opts.mailFails) throw new Error('沒有寄信權限'); mails.push(m); }, getRemainingDailyQuota: () => 100 },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }), getActiveUser: () => ({ getEmail: () => opts.activeUser ?? '' }) },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (_a, s) => Array.from(crypto.createHash('sha256').update(s, 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)),
@@ -63,7 +64,7 @@ function loadGas({ sheet, props = {}, mails = [] } = {}) {
   };
   vm.createContext(ctx);
   const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
-  vm.runInContext(src + '\n;this.__exports = { submitOrder, doPost, doGet, MANGO_PRODUCTS, MANGO_HEADERS, ORDER_STATUSES, PAYMENT_STATUSES };', ctx);
+  vm.runInContext(src + '\n;this.__exports = { submitOrder, doPost, doGet, testOrderEmail, MANGO_PRODUCTS, MANGO_HEADERS, ORDER_STATUSES, PAYMENT_STATUSES };', ctx);
   return ctx.__exports;
 }
 

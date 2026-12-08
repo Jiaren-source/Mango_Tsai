@@ -27,7 +27,10 @@ test('客戶送單：寫入一列、金額正確、寄通知', () => {
   assert.equal(row[9], '未付款');
   assert.equal(row[13], 2200);
   assert.equal(mails.length, 1);
-  assert.match(mails[0].body, /NT\$2200/);
+  assert.equal(mails[0].to, 'owner@example.com');
+  assert.match(mails[0].subject, /王小明｜10斤裝×2/);
+  assert.match(mails[0].body, /NT\$2,200/);
+  assert.match(mails[0].body, /0912345678/);
   assert.deepEqual(Object.keys(r), ['id']); // 不回傳個資
 });
 
@@ -88,7 +91,7 @@ test('API：讀取訂單', () => {
   assert.deepEqual(r.products.map(p => p.price), [600, 1100]);
 });
 
-test('API：代客新增訂單 → 狀態已確認／待出貨、不寄信、可重送', () => {
+test('API：代客新增訂單 → 狀態已確認／待出貨、寄一次通知、可重送', () => {
   const { sheet, mails, gas } = setup();
   const order = good({ consent: undefined });
   const a = post(gas, { action: 'addOrder', token: 'secret-token', order });
@@ -98,7 +101,8 @@ test('API：代客新增訂單 → 狀態已確認／待出貨、不寄信、可
   assert.equal(b.created, false);
   assert.equal(sheet.data.length, 2);
   assert.equal(sheet.data[1][8], '已確認／待出貨');
-  assert.equal(mails.length, 0);
+  assert.equal(mails.length, 1);
+  assert.match(mails[0].body, /店家代客下單/);
 });
 
 test('API：更新狀態、付款、物流，自動填出貨與收款日期', () => {
@@ -146,4 +150,28 @@ test('所有訂單狀態與付款狀態都能寫入（符合試算表下拉選�
   for (const status of gas.ORDER_STATUSES) assert.equal(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { status } }).ok, true, status);
   for (const paymentStatus of gas.PAYMENT_STATUSES) assert.equal(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { paymentStatus } }).ok, true, paymentStatus);
   assert.equal(sheet.data[1][9], '已退款');
+});
+
+test('通知信：寄不出去時訂單照樣成立，並在追蹤備註留下原因', () => {
+  const sheet = createSheet(HEADERS);
+  const gas = loadGas({ sheet, props: PROPS, mailFails: true });
+  const r = gas.submitOrder(good());
+  assert.match(r.id, /^MT-/);
+  assert.match(sheet.data[1][12], /通知信寄送失敗：沒有寄信權限/);
+});
+
+test('通知信：NOTIFY_EMAIL 可指定收件人', () => {
+  const sheet = createSheet(HEADERS); const mails = [];
+  const gas = loadGas({ sheet, props: { ...PROPS, NOTIFY_EMAIL: 'a@example.com,b@example.com' }, mails });
+  gas.submitOrder(good());
+  assert.equal(mails[0].to, 'a@example.com,b@example.com');
+});
+
+test('testOrderEmail：擁有者可執行，網頁訪客不行', () => {
+  const mails = [];
+  const owner = loadGas({ sheet: createSheet(HEADERS), props: PROPS, mails, activeUser: 'owner@example.com' });
+  assert.match(owner.testOrderEmail(), /owner@example.com/);
+  assert.equal(mails.length, 1);
+  const visitor = loadGas({ sheet: createSheet(HEADERS), props: PROPS, activeUser: '' });
+  assert.throws(() => visitor.testOrderEmail(), /擁有者/);
 });

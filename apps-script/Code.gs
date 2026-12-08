@@ -7,6 +7,10 @@
  * 指令碼屬性（專案設定 → 指令碼屬性）：
  *   ORDER_SHEET_ID    私人訂單試算表 ID（公開 repo 不放 ID）
  *   ORDERS_API_TOKEN  訂單管理中心（admin.html）用的同步密碼，自訂長字串
+ *   NOTIFY_EMAIL      （選填）新訂單通知信收件人，多人用逗號分隔；未設定則寄給擁有者
+ *
+ * 新訂單通知信：第一次使用或寄不出信時，在編輯器上方選 testOrderEmail →「執行」，
+ * 依指示授權「代表你傳送電子郵件」，收到測試信即完成。
  *
  * 部署：網頁應用程式；執行身分＝我（擁有者）；存取權＝所有人。
  * 更新程式後請用「管理部署作業 → 編輯 → 新版本」，網址才會維持不變。
@@ -79,15 +83,42 @@ function formLabels_() {
 function submitOrder(data) {
   const order = validateOrder_(data, { requireConsent: true });
   const result = appendOrder_(order, { rateLimit: true });
-  if (result.created) {
-    try {
-      notifyMangoOrder_(getOrderSheetId_(), result.id, order, result.amount);
-    } catch (_) {
-      // 通知失敗不可讓已存入的訂單變成失敗
-      console.error('Mango order notification not sent: ' + result.id);
-    }
-  }
+  if (result.created) notifySafely_(result, order, '客戶網頁表單');
   return { id: result.id };
+}
+
+// 寄通知信；失敗時不影響訂單，並把原因寫進該筆的「追蹤備註」，避免默默失敗
+function notifySafely_(result, order, source) {
+  try {
+    notifyMangoOrder_(getOrderSheetId_(), result.id, order, result.amount, source);
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    console.error('Mango order notification not sent: ' + result.id + ' ' + msg);
+    try {
+      const sh = getOrdersSheet_();
+      const col = MANGO_HEADERS.indexOf('追蹤備註') + 1;
+      sh.getRange(result.row, col).setValue('⚠ 通知信寄送失敗：' + msg.slice(0, 200) + '（請在 Apps Script 執行 testOrderEmail 重新授權）');
+    } catch (_) { /* 訂單已寫入 */ }
+  }
+}
+
+// 在 Apps Script 編輯器手動執行：完成寄信授權並寄一封測試信。網頁訪客無法執行。
+function testOrderEmail() {
+  const me = Session.getEffectiveUser().getEmail();
+  if (!me || Session.getActiveUser().getEmail() !== me) throw new Error('只能由擁有者在 Apps Script 編輯器執行。');
+  const to = notifyRecipients_();
+  MailApp.sendEmail({
+    to: to,
+    subject: '【測試】🥭 蔡爸爸芒果訂單通知設定成功',
+    body: '收到這封信，代表有新訂單時會自動寄通知到：' + to + '\n\n今日剩餘可寄信額度：' + MailApp.getRemainingDailyQuota(),
+    name: '蔡爸爸芒果訂單通知'
+  });
+  return '已寄出測試信到 ' + to;
+}
+
+function notifyRecipients_() {
+  const custom = (PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL') || '').trim();
+  return custom || Session.getEffectiveUser().getEmail();
 }
 
 /* ========== 管理 API ========== */
@@ -102,6 +133,7 @@ function handleApi_(body) {
       case 'addOrder': {
         const order = validateOrder_(body.order, { requireConsent: false });
         const result = appendOrder_(order, { rateLimit: false, status: CONFIRMED_STATUS });
+        if (result.created) notifySafely_(result, order, '店家代客下單');
         return { ok: true, id: result.id, created: result.created };
       }
       case 'updateOrder':
@@ -154,7 +186,7 @@ function appendOrder_(order, opts) {
     const last = sh.getLastRow();
     // 同一個 nonce 重送（網路不穩時）只回傳既有編號，不重複建單
     if (last > 1 && sh.getRange(2, 1, last - 1, 1).createTextFinder(id).matchEntireCell(true).findNext()) {
-      return { id: id, amount: amount, created: false };
+      return { id: id, amount: amount, created: false, row: 0 };
     }
     const cache = CacheService.getScriptCache();
     const phoneKey = 'phone:' + hashOrder_(order.phone).slice(0, 24);
@@ -177,7 +209,7 @@ function appendOrder_(order, opts) {
     if (opts.rateLimit) {
       try { cache.put(phoneKey, String(n + 1), 900); } catch (_) { /* 訂單已寫入 */ }
     }
-    return { id: id, amount: amount, created: true };
+    return { id: id, amount: amount, created: true, row: next };
   } finally {
     lock.releaseLock();
   }
@@ -236,21 +268,26 @@ function updateOrder_(id, fields) {
 }
 
 /* ========== 通知 ========== */
-function notifyMangoOrder_(sheetId, id, order, amount) {
+function notifyMangoOrder_(sheetId, id, order, amount, source) {
   const isTest = isTestOrder_(order);
   const product = MANGO_PRODUCTS[order.product];
-  const subject = (isTest ? '【測試・不出貨】' : '') + '🥭 蔡爸爸芒果新訂單｜' + id;
+  const subject = (isTest ? '【測試・不出貨】' : '') + '🥭 蔡爸爸芒果新訂單｜' + order.name + '｜' + product.name.replace('愛文芒果｜', '') + '×' + order.quantity;
   const body = [
-    isTest ? '這是一筆測試訂單，請勿出貨或聯絡。' : '網頁訂單已存入私人訂單與出貨追蹤表。',
-    '訂單編號：' + id,
-    '品項：' + product.name,
-    '數量：' + order.quantity + ' 箱',
-    '應收金額：NT$' + amount + '（含運）',
+    isTest ? '這是一筆測試訂單，請勿出貨或聯絡。' : '有一筆新訂單，已存入私人訂單與出貨追蹤表。',
     '',
-    '開啟私人訂單與出貨追蹤表：',
-    'https://docs.google.com/spreadsheets/d/' + sheetId + '/edit'
+    '訂單編號：' + id,
+    '來源：' + (source || '網頁'),
+    '收件人：' + order.name,
+    '電話：' + order.phone,
+    '地址：' + order.address,
+    '品項：' + product.name + ' × ' + order.quantity + ' 箱',
+    '應收金額：NT$' + amount.toLocaleString('en-US') + '（含運）',
+    '備註：' + (order.notes || '（無）'),
+    '',
+    '開啟訂單與出貨追蹤表：https://docs.google.com/spreadsheets/d/' + sheetId + '/edit',
+    '訂單管理中心：https://jiaren-source.github.io/Mango_Tsai/admin.html'
   ].join('\n');
-  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: subject, body: body, name: '蔡爸爸芒果訂單通知' });
+  MailApp.sendEmail({ to: notifyRecipients_(), subject: subject, body: body, name: '蔡爸爸芒果訂單通知' });
 }
 
 /* ========== 驗證與工具 ========== */
