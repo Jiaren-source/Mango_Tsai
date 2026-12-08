@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#15803d" />
-  <title>枋寮蔡爸爸｜本機歷史訂單</title>
+  <title>枋寮蔡爸爸｜訂單管理中心</title>
   <meta name="robots" content="noindex, nofollow" />
 
   <!-- Tailwind CSS CDN：開啟網頁時需有網路，localStorage 與主要功能不需後端 -->
@@ -96,7 +96,7 @@
         <div class="mb-2 flex items-center gap-2 font-bold text-orange-700">
           <i data-lucide="lightbulb" class="h-4 w-4"></i>使用提示
         </div>
-        <p class="leading-6 text-slate-600">下方店家工具的資料只存在本機瀏覽器。客戶從上方訂購表單送出的資料會另外存入店家私人試算表。跨裝置移轉本機紀錄時，請使用 JSON 備份與還原。</p>
+        <p class="leading-6 text-slate-600">客戶從訂購表單送出的訂單會存入店家試算表，並在「訂單總覽與追蹤」按「從試算表同步」帶進來；在這裡改的訂單狀態也會寫回試算表。價格均已含運費。</p>
       </div>
     </aside>
 
@@ -252,6 +252,32 @@
           </label>
         </div>
 
+        <!-- 試算表同步 -->
+        <div class="rounded-3xl border border-green-200 bg-white p-4 shadow-soft sm:p-5">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="min-w-0">
+              <p class="flex items-center gap-2 font-black text-slate-800"><i data-lucide="sheet" class="h-5 w-5 text-green-700"></i>與訂單試算表同步</p>
+              <p id="syncStatus" class="mt-1 text-sm text-slate-500">尚未設定同步。</p>
+            </div>
+            <div class="flex shrink-0 gap-2">
+              <button type="button" onclick="syncFromSheet()" id="syncButton" class="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-4 py-2 font-black text-white hover:bg-green-800"><i data-lucide="refresh-cw" class="h-4 w-4"></i>從試算表同步</button>
+              <button type="button" onclick="toggleSyncSettings()" class="grid min-h-11 min-w-11 place-items-center rounded-xl border border-slate-200 bg-white px-3 text-slate-600 hover:bg-slate-50" aria-label="同步設定"><i data-lucide="settings" class="h-4 w-4"></i></button>
+            </div>
+          </div>
+          <form id="syncSettings" onsubmit="saveSyncSettings(event)" class="mt-4 hidden space-y-3 border-t border-slate-100 pt-4">
+            <label class="block">
+              <span class="mb-1 block text-sm font-black">訂購表單 Apps Script 網址（/exec 結尾）</span>
+              <input id="syncUrl" type="url" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-green-500" placeholder="https://script.google.com/macros/s/.../exec" />
+            </label>
+            <label class="block">
+              <span class="mb-1 block text-sm font-black">同步密碼（Apps Script 指令碼屬性 ORDERS_API_TOKEN）</span>
+              <input id="syncToken" type="password" autocomplete="off" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-green-500" />
+            </label>
+            <p class="text-xs leading-5 text-slate-500">設定只存在這台裝置的瀏覽器，不會上傳到網站。</p>
+            <button type="submit" class="min-h-11 rounded-xl bg-green-700 px-4 py-2 font-black text-white hover:bg-green-800">儲存並同步</button>
+          </form>
+        </div>
+
         <div id="statusTabs" class="no-scrollbar flex gap-2 overflow-x-auto pb-1"></div>
 
         <div id="orderCards" class="grid gap-4 xl:grid-cols-2"></div>
@@ -345,10 +371,9 @@
     const COUNTER_KEY = 'tsaiPapaAiwen_counter_v1';
 
     const fruitCatalog = [
-      { name: '愛文芒果｜5斤裝', price: 650, unit: '箱', emoji: '🥭' },
-      { name: '愛文芒果｜10斤裝', price: 1150, unit: '箱', emoji: '🥭' },
-      { name: '愛文芒果｜大果禮盒', price: 980, unit: '箱', emoji: '🥭' },
-      { name: '愛文芒果｜家庭分享箱', price: 850, unit: '箱', emoji: '🥭' }
+      // 價格均已含運費
+      { name: '愛文芒果｜5斤裝', price: 600, unit: '箱', emoji: '🥭' },
+      { name: '愛文芒果｜10斤裝', price: 1100, unit: '箱', emoji: '🥭' }
     ];
 
     const statusMap = {
@@ -432,6 +457,7 @@
     }
 
     function getOrderTotal(order) {
+      if (order.source === 'sheet' && Number(order.amount) > 0) return Number(order.amount);
       return (order.items || []).reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.price) || 0), 0);
     }
 
@@ -598,7 +624,7 @@
       const hasSpecificAiwenSpec = fruitCatalog.some(fruit => raw.includes(fruit.name) || raw.includes(fruit.name.replace('愛文芒果｜', '愛文芒果')));
       if (/愛文芒果|芒果/.test(raw) && !hasSpecificAiwenSpec) {
         const qtyMatch = raw.match(/(\d+(?:\.\d+)?|[一二兩三四五六七八九十]+)\s*(箱)?\s*(?:愛文)?芒果/);
-        parsedItems.push({ name: '愛文芒果｜10斤裝', quantity: qtyMatch ? chineseNumberToValue(qtyMatch[1]) : 1, unit: '箱', price: 1150 });
+        parsedItems.push({ name: '愛文芒果｜10斤裝', quantity: qtyMatch ? chineseNumberToValue(qtyMatch[1]) : 1, unit: '箱', price: 1100 });
       }
       fruitCatalog.forEach(fruit => {
         const aliases = [fruit.name, fruit.name.replace('｜', ''), fruit.name.replace('愛文芒果｜', '愛文芒果')];
@@ -754,6 +780,7 @@
     function deleteOrder(id) {
       const order = orders.find(item => item.id === id);
       if (!order) return;
+      if (order.source === 'sheet') { showToast('試算表訂單請到試算表刪除，再按同步'); return; }
       if (!confirm(`確定要刪除 ${order.customerName} 的訂單 ${id} 嗎？此動作無法復原。`)) return;
       orders = orders.filter(item => item.id !== id);
       persistOrders();
@@ -762,7 +789,24 @@
       showToast('訂單已刪除');
     }
 
-    function updateOrderStatus(id, nextStatus) {
+    async function updateOrderStatus(id, nextStatus) {
+      const target = orders.find(order => order.id === id);
+      if (target?.source === 'sheet') {
+        const config = getSyncConfig();
+        if (!config.url || !config.token) { showToast('請先完成試算表同步設定'); return; }
+        try {
+          const sheetStatus = statusToSheet[nextStatus];
+          await callSheetApi({ action: 'setStatus', id, status: sheetStatus });
+          orders = orders.map(order => order.id === id ? { ...order, status: nextStatus, sheetStatus } : order);
+          persistOrders();
+          renderOrders();
+          renderStats();
+          showToast(`已更新試算表：${id} →「${sheetStatus}」`);
+        } catch (error) {
+          showToast(`寫回試算表失敗：${error.message}`);
+        }
+        return;
+      }
       orders = orders.map(order => order.id === id ? { ...order, status: nextStatus } : order);
       persistOrders();
       renderOrders();
@@ -818,6 +862,7 @@
                 <div class="mb-2 flex flex-wrap items-center gap-2">
                   <span class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-black ${status.badge}"><span class="h-2 w-2 rounded-full ${status.dot}"></span>${status.label}</span>
                   <span class="text-xs font-bold text-slate-400">${escapeHTML(order.id)}</span>
+                  ${order.source === 'sheet' ? `<span class="rounded-full bg-green-50 px-2 py-0.5 text-xs font-bold text-green-700">試算表${order.sheetStatus ? '・' + escapeHTML(order.sheetStatus) : ''}</span>` : ''}
                 </div>
                 <h3 class="truncate text-lg font-black text-slate-800">${escapeHTML(order.customerName)}</h3>
                 <p class="mt-1 text-sm text-slate-500">建立：${escapeHTML(formatDateTime(order.createdAt))}</p>
@@ -831,8 +876,8 @@
             <div class="grid gap-2 rounded-2xl bg-slate-50 p-3 text-sm sm:grid-cols-2">
               <p class="flex items-start gap-2"><i data-lucide="phone" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><a class="font-semibold hover:text-green-700" href="tel:${escapeHTML(order.phone)}">${escapeHTML(order.phone)}</a></p>
               <p class="flex items-start gap-2 sm:col-span-2"><i data-lucide="map-pin" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><span>${escapeHTML(order.address)}</span></p>
-              <p class="flex items-start gap-2"><i data-lucide="wallet-cards" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><span>${escapeHTML(order.payment)}</span></p>
-              <p class="flex items-start gap-2"><i data-lucide="calendar-days" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><span>${escapeHTML(order.arrivalDate || '未指定到貨日')}</span></p>
+              <p class="flex items-start gap-2"><i data-lucide="wallet-cards" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><span>${escapeHTML(order.payment || '付款方式待確認')}</span></p>
+              <p class="flex items-start gap-2"><i data-lucide="calendar-days" class="mt-0.5 h-4 w-4 shrink-0 text-green-700"></i><span>${escapeHTML(order.arrivalDate || (order.source === 'sheet' ? (order.shipDate ? '出貨：' + order.shipDate : '尚未出貨') : '未指定到貨日'))}</span></p>
             </div>
 
             <div class="my-4 space-y-2">
@@ -848,8 +893,8 @@
 
             <div class="flex flex-wrap gap-2">
               ${nextAction}
-              <button type="button" onclick="editOrder('${order.id}')" class="grid min-h-11 min-w-11 place-items-center rounded-xl border border-slate-200 bg-white px-3 text-slate-600 hover:bg-slate-50" aria-label="編輯訂單"><i data-lucide="pencil" class="h-4 w-4"></i></button>
-              <button type="button" onclick="deleteOrder('${order.id}')" class="grid min-h-11 min-w-11 place-items-center rounded-xl border border-red-100 bg-red-50 px-3 text-red-600 hover:bg-red-100" aria-label="刪除訂單"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+              ${order.source === 'sheet' ? '' : `<button type="button" onclick="editOrder('${order.id}')" class="grid min-h-11 min-w-11 place-items-center rounded-xl border border-slate-200 bg-white px-3 text-slate-600 hover:bg-slate-50" aria-label="編輯訂單"><i data-lucide="pencil" class="h-4 w-4"></i></button>
+              <button type="button" onclick="deleteOrder('${order.id}')" class="grid min-h-11 min-w-11 place-items-center rounded-xl border border-red-100 bg-red-50 px-3 text-red-600 hover:bg-red-100" aria-label="刪除訂單"><i data-lucide="trash-2" class="h-4 w-4"></i></button>`}
             </div>
           </article>
         `;
@@ -990,6 +1035,117 @@
 
 
     /* =============================
+       與 Google 試算表同步
+       ============================= */
+    const SYNC_KEY = 'tsaiPapaAiwen_sheetSync_v1';
+    const statusToSheet = { pending: '待確認', shipped: '已出貨', completed: '已完成' };
+
+    function getSyncConfig() {
+      try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; }
+    }
+
+    function setSyncStatus(text) {
+      document.getElementById('syncStatus').textContent = text;
+    }
+
+    function toggleSyncSettings(forceOpen) {
+      const form = document.getElementById('syncSettings');
+      const config = getSyncConfig();
+      document.getElementById('syncUrl').value = config.url || '';
+      document.getElementById('syncToken').value = config.token || '';
+      form.classList.toggle('hidden', forceOpen ? false : !form.classList.contains('hidden'));
+    }
+
+    function saveSyncSettings(event) {
+      event.preventDefault();
+      const url = document.getElementById('syncUrl').value.trim();
+      const token = document.getElementById('syncToken').value.trim();
+      const previous = getSyncConfig();
+      localStorage.setItem(SYNC_KEY, JSON.stringify({ ...previous, url, token }));
+      document.getElementById('syncSettings').classList.add('hidden');
+      syncFromSheet();
+    }
+
+    async function callSheetApi(params) {
+      const config = getSyncConfig();
+      const query = new URLSearchParams({ ...params, token: config.token });
+      const response = await fetch(`${config.url}?${query}`, { redirect: 'follow' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      let data;
+      try { data = await response.json(); } catch { throw new Error('回應不是 JSON，請確認 Apps Script 已更新並重新部署'); }
+      if (!data.ok) throw new Error(data.error || '未知錯誤');
+      return data;
+    }
+
+    function sheetStatusToKey(text = '') {
+      if (/完成|已收|結案/.test(text)) return 'completed';
+      if (/出貨|寄出|配送/.test(text)) return 'shipped';
+      return 'pending';
+    }
+
+    function sheetDateToISO(text) {
+      const match = String(text || '').match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (!match) return text || '';
+      const [, y, mo, d, h = '0', mi = '0', se = '0'] = match;
+      const pad = v => String(v).padStart(2, '0');
+      return `${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(se)}+08:00`;
+    }
+
+    function sheetRowToOrder(row) {
+      const productName = String(row.product || '').trim();
+      const catalog = fruitCatalog.find(f => f.name === productName || productName.includes(f.name.replace('愛文芒果｜', '')));
+      return {
+        id: String(row.id),
+        source: 'sheet',
+        createdAt: sheetDateToISO(row.orderDate),
+        customerName: row.name || '',
+        phone: String(row.phone || ''),
+        address: row.address || '',
+        items: [{ name: catalog?.name || productName || '愛文芒果', quantity: Number(row.quantity) || 1, unit: '箱', price: catalog?.price || 0 }],
+        payment: row.paymentStatus || '',
+        sheetStatus: row.status || '',
+        status: sheetStatusToKey(row.status),
+        shipDate: row.shipDate || '',
+        trackingNo: row.trackingNo || '',
+        amount: Number(String(row.amount || '').replace(/[^\d.]/g, '')) || 0,
+        arrivalDate: '',
+        notes: [row.notes, row.trackingNo && `物流單號：${row.trackingNo}`, row.followUpNotes].filter(Boolean).join('；')
+      };
+    }
+
+    async function syncFromSheet() {
+      const config = getSyncConfig();
+      if (!config.url || !config.token) {
+        setSyncStatus('請先按右側齒輪，填入 Apps Script 網址與同步密碼。');
+        toggleSyncSettings(true);
+        return;
+      }
+      const button = document.getElementById('syncButton');
+      button.disabled = true;
+      setSyncStatus('同步中…');
+      try {
+        const data = await callSheetApi({ action: 'orders' });
+        const sheetOrders = (data.orders || [])
+          .filter(row => row.id && !/測試/.test(row.status || ''))
+          .map(sheetRowToOrder);
+        const sheetIds = new Set(sheetOrders.map(order => order.id));
+        // 以試算表為準：保留本機舊訂單，並以最新試算表資料取代同編號訂單
+        const localOnly = orders.filter(order => order.source !== 'sheet' && !sheetIds.has(order.id));
+        orders = [...sheetOrders.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))), ...localOnly];
+        persistOrders();
+        const syncedAt = new Date().toISOString();
+        localStorage.setItem(SYNC_KEY, JSON.stringify({ ...getSyncConfig(), lastSyncedAt: syncedAt }));
+        setSyncStatus(`已同步 ${sheetOrders.length} 筆試算表訂單（${formatDateTime(syncedAt)}）。`);
+        renderOrders();
+        renderStats();
+      } catch (error) {
+        setSyncStatus(`同步失敗：${error.message}`);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    /* =============================
        初始化
        ============================= */
     document.addEventListener('DOMContentLoaded', () => {
@@ -1006,6 +1162,9 @@
       renderOrders();
       renderStats();
       lucide.createIcons();
+      const syncConfig = getSyncConfig();
+      if (syncConfig.url && syncConfig.token) syncFromSheet();
+      else setSyncStatus('尚未設定同步。按右側齒輪填入 Apps Script 網址與同步密碼。');
     });
   </script>
 </body>
