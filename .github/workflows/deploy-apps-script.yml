@@ -1,0 +1,97 @@
+# GitHub → Google Apps Script 自動部署
+# apps-script/ 有變動並推到 main 時：先跑測試 → 推送程式碼到 Apps Script → 以「同一個部署 ID」發布新版本（網址不變）→ 檢查正式網址
+#
+# 需要在 GitHub repo 設定（Settings → Secrets and variables → Actions）：
+#   Secrets   CLASPRC_JSON          clasp 登入後的 ~/.clasprc.json 全文
+#   Variables APPS_SCRIPT_ID         Apps Script 專案設定裡的「指令碼 ID」
+#             APPS_SCRIPT_DEPLOYMENT_ID  管理部署作業裡的「部署作業 ID」（AKfycb 開頭）
+name: 部署 Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps-script/**', '.github/workflows/deploy-apps-script.yml', 'scripts/check-apps-script-files.js']
+  workflow_dispatch:
+    inputs:
+      allow_remove:
+        description: '允許刪除 Apps Script 專案中 GitHub 沒有的檔案（預設不允許）'
+        type: boolean
+        default: false
+
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SCRIPT_ID: ${{ vars.APPS_SCRIPT_ID }}
+      DEPLOYMENT_ID: ${{ vars.APPS_SCRIPT_DEPLOYMENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 檢查設定
+        id: cfg
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          missing=""
+          [ -n "$CLASPRC_JSON" ] || missing="$missing CLASPRC_JSON(secret)"
+          [ -n "$SCRIPT_ID" ] || missing="$missing APPS_SCRIPT_ID(variable)"
+          [ -n "$DEPLOYMENT_ID" ] || missing="$missing APPS_SCRIPT_DEPLOYMENT_ID(variable)"
+          if [ -n "$missing" ]; then
+            echo "::warning::尚未設定：$missing，略過部署（見 README「自動部署 Apps Script」）"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 執行測試
+        run: npm test
+
+      - name: 安裝 clasp 並登入
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          npm install -g @google/clasp@2.4.2
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          printf '{"scriptId":"%s","rootDir":"apps-script"}' "$SCRIPT_ID" > .clasp.json
+
+      - name: 比對 Apps Script 專案現有檔案（避免誤刪）
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          mkdir -p /tmp/live && cd /tmp/live
+          printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
+          clasp pull
+          cd "$GITHUB_WORKSPACE"
+          echo '--- appsscript.json 差異（線上 → GitHub）'; diff /tmp/live/appsscript.json apps-script/appsscript.json || true
+          node scripts/check-apps-script-files.js /tmp/live apps-script ${{ inputs.allow_remove && '--allow-remove' || '' }}
+
+      - name: 推送程式碼
+        if: steps.cfg.outputs.ready == 'true'
+        run: clasp push --force
+
+      - name: 發布新版本（同一個部署，網址不變）
+        if: steps.cfg.outputs.ready == 'true'
+        run: clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ)"
+
+      - name: 檢查正式網址
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          url="https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec"
+          sleep 5
+          body=$(curl -sL -X POST -H 'Content-Type: text/plain' --data '{"action":"orders","token":"__deploy_check__"}' "$url")
+          echo "$body" | head -c 300; echo
+          echo "$body" | grep -q '"ok":false' || { echo "::error::正式網址沒有回傳 JSON，部署可能沒有生效"; exit 1; }
+          curl -sL "$url" | grep -q '愛文芒果訂購' || { echo "::error::客戶表單頁打不開"; exit 1; }
+
+      - name: 清除登入資料
+        if: always()
+        run: rm -f ~/.clasprc.json .clasp.json
