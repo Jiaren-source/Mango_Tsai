@@ -9,7 +9,7 @@
  * 設定步驟（只需做一次）：
  *   1. 專案設定 → 指令碼屬性 → 新增 ORDERS_API_TOKEN，值填一組自己設定的長密碼。
  *   2. 若這個 Apps Script 不是從試算表「擴充功能 → Apps Script」建立的，
- *      再新增屬性 SHEET_ID，值為試算表網址 /d/ 和 /edit 中間那段。
+ *      再新增屬性 ORDER_SHEET_ID，值為試算表網址 /d/ 和 /edit 中間那段。
  *   3. 在原本的 doGet(e) 第一行加上：
  *        if (e && e.parameter && e.parameter.action) return handleOrdersApi_(e);
  *   4. 部署 → 管理部署作業 → 編輯（鉛筆）→ 版本選「新版本」→ 部署。
@@ -55,7 +55,7 @@ function handleOrdersApi_(e) {
 }
 
 function getOrdersSheet_() {
-  var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  var id = PropertiesService.getScriptProperties().getProperty('ORDER_SHEET_ID');
   var ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(ORDERS_SHEET_NAME);
   if (!sheet) throw new Error('找不到工作表：' + ORDERS_SHEET_NAME);
