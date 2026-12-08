@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light">
+<base target="_top">
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#153926;background:#fff9e9;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(150deg,#fff2b7,#fff9e9 55%,#ecf9e9);min-height:100vh}
+main{max-width:790px;margin:auto;padding:clamp(20px,6vw,48px) 16px 56px}
+header{margin:0 0 20px;padding:20px 8px 4px}
+.brand{font-weight:750;letter-spacing:.06em;color:#347451;margin:0 0 10px}
+h1{font-size:clamp(32px,6vw,54px);margin:0;line-height:1.12;letter-spacing:-.04em}
+.lead{color:#456353;line-height:1.7;margin:12px 0 0}
+form,.success{border:1px solid #e4e9d8;border-radius:22px;padding:clamp(20px,5vw,34px);background:white;box-shadow:0 14px 40px #17462b12}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}
+.wide{grid-column:1/-1}
+label{display:block;font-weight:700;font-size:16px;margin:0 0 7px}
+input:not([type=checkbox]),select,textarea{width:100%;min-height:48px;font:inherit;color:#163d29;border:1px solid #aebdb2;background:#fcfdfa;border-radius:10px;padding:11px 12px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid #86bb75;outline-offset:2px}
+textarea{min-height:92px;resize:vertical}
+.small{font-size:14px;line-height:1.55;color:#496757;margin:6px 0 0}
+.price-note{font-weight:700;color:#135a34}
+.privacy{border-top:1px solid #e7eee7;margin-top:22px;padding-top:16px}
+.consent{display:flex;align-items:flex-start;gap:10px;font-weight:600;line-height:1.55}
+.consent input{width:18px;height:18px;margin-top:4px;flex:none;accent-color:#146338}
+.actions{margin-top:20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{border:0;border-radius:11px;cursor:pointer;background:#135a34;color:#fff;font:inherit;font-weight:800;padding:13px 24px;min-height:48px}
+button:disabled{opacity:.6;cursor:wait}.error{color:#922f25;line-height:1.55;margin:8px 0}.error:empty{display:none}
+#receipt{font-family:ui-monospace,monospace;font-size:clamp(16px,3.3vw,24px);font-weight:800;overflow-wrap:anywhere}
+#success{margin-top:10px}.trap{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
+[hidden]{display:none!important}@media(max-width:590px){.grid{grid-template-columns:minmax(0,1fr)} .actions button{width:100%}}
+</style>
+</head>
+<body><main>
+<header><p class="brand">🥭 枋寮蔡爸爸</p><h1>愛文芒果訂購</h1><p class="lead">請填寫收件及訂購資料。5斤裝每箱 NT$600、10斤裝每箱 NT$1,100，價格均已含運費。收到後，蔡爸爸會依你留下的電話聯繫，確認訂單及配送。這裡不收款。</p></header>
+<form id="order-form">
+  <div class="grid">
+    <div><label for="name">收件人姓名（必填）</label><input id="name" name="name" autocomplete="name" required minlength="2" maxlength="45"></div>
+    <div><label for="phone">聯絡電話（必填）</label><input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" required placeholder="手機，或包含區碼的市話"></div>
+    <div class="wide"><label for="address">收件地址（必填）</label><input id="address" name="address" autocomplete="street-address" required minlength="8" maxlength="180" placeholder="縣市、區或鄉鎮、路段及門牌"></div>
+    <div><label for="product">訂購產品形式（必填）</label><select id="product" name="product" required><option value="">請選擇規格</option><? Object.keys(catalog).forEach(function(k){ ?><option value="<?= k ?>"><?= catalog[k] ?></option><? }); ?></select><p class="small price-note">※ 價格均已含運費</p></div>
+    <div><label for="quantity">數量（箱，必填）</label><input id="quantity" name="quantity" type="number" inputmode="numeric" min="1" max="99" step="1" required placeholder="1"></div>
+    <div class="wide"><label for="notes">備註（選填）</label><textarea id="notes" name="notes" maxlength="400" placeholder="例如：希望送達時間、管理室代收"></textarea><p class="small">訂購日期由系統在送出後依收件時間記錄。</p></div>
+  </div>
+  <div class="trap" aria-hidden="true"><label for="website">請保持空白</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+  <section class="privacy" aria-label="資料使用">
+    <label class="consent"><input id="consent" name="consent" type="checkbox" required><span>我同意枋寮蔡爸爸使用我填寫的資料聯繫確認訂單、配送及售後處理。</span></label>
+    <p class="small">資料送至店家管理的私人試算表，不會刊登在網站上。請勿填信用卡、銀行帳密或身分證字號。</p>
+  </section>
+  <p id="error" class="error" role="alert"></p>
+  <div class="actions"><button id="send" type="submit">送出訂購資料</button><span class="small" id="progress" role="status"></span></div>
+</form>
+<section class="success" id="success" tabindex="-1" hidden>
+  <h2>已收到你的訂購資料</h2>
+  <p>訂單編號：<span id="receipt"></span></p>
+  <p>請保留編號，聯繫店家確認付款或出貨時可提供。是否可供貨及配送以店家回覆為準。</p>
+</section>
+</main><script>
+(() => {
+  const form = document.getElementById('order-form');
+  const send = document.getElementById('send');
+  const error = document.getElementById('error');
+  const progress = document.getElementById('progress');
+  const success = document.getElementById('success');
+  let request = '';
+  let sending = false;
+  function createNonce() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const a = crypto.getRandomValues(new Uint8Array(16));
+    a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;
+    const x=Array.from(a,n=>n.toString(16).padStart(2,'0')).join('');
+    return x.replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
+  }
+  function resetSending() { send.disabled=false; progress.textContent=''; sending=false; }
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (sending || !form.reportValidity()) return;
+    error.textContent='';
+    request ||= createNonce();
+    const data=Object.fromEntries(new FormData(form));
+    data.consent=document.getElementById('consent').checked;
+    data.nonce=request;
+    send.disabled=true; progress.textContent='送出中，請先不要關閉頁面。'; sending=true;
+    if (!window.google?.script?.run) {
+      resetSending(); error.textContent='目前是預覽，尚未連上訂單表。'; return;
+    }
+    const fail = () => {
+      resetSending();
+      error.textContent='尚未取得送達確認。請先確認各欄位，稍等後在本頁重試；不需要重複開表單。';
+    };
+    try {
+      google.script.run.withSuccessHandler(result => {
+        if (!result || !/^MT-[0-9A-F]{18}$/.test(result.id)) return fail();
+        document.getElementById('receipt').textContent=result.id;
+        form.reset(); form.hidden=true; success.hidden=false; success.focus();
+        resetSending();
+      }).withFailureHandler(fail).submitOrder(data);
+    } catch (_) { fail(); }
+  });
+})();
+</script></body></html>
