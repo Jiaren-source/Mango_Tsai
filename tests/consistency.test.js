@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { loadGas, createSheet } = require('./gas-mock');
+const { loadGas, createSheet, SHEET_VALIDATION } = require('./gas-mock');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 test('價格與品名：Code.gs、admin.html、index.html 一致', () => {
@@ -24,4 +24,16 @@ test('客戶表單網址：index.html 與 admin.html 相同', () => {
   const admin = read('admin.html');
   assert.ok(admin.includes(`const ORDER_FORM_URL = '${fromIndex}'`));
   for (const m of admin.match(new RegExp(url, 'g'))) assert.equal(m, fromIndex);
+});
+
+test('狀態名稱：Code.gs、admin.html、試算表下拉選單一致', () => {
+  const gas = loadGas({ sheet: createSheet([]) });
+  const admin = read('admin.html');
+  const sheetStatuses = SHEET_VALIDATION[9].filter(s => s !== '測試（不出貨）');
+  assert.deepEqual([...gas.ORDER_STATUSES], sheetStatuses);
+  assert.deepEqual([...gas.PAYMENT_STATUSES], SHEET_VALIDATION[10]);
+  const adminSheet = [...admin.matchAll(/sheet: '([^']+)' \}/g)].map(m => m[1]);
+  assert.deepEqual(adminSheet, sheetStatuses);
+  const payments = admin.match(/const PAYMENTS = \[([^\]]+)\]/)[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
+  assert.deepEqual(payments, SHEET_VALIDATION[10]);
 });

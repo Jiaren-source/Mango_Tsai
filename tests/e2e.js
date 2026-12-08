@@ -150,13 +150,13 @@ const server = http.createServer((req, res) => {
     await p2.close();
   });
 
-  await step('按「確認訂單」→ 試算表狀態變已確認', async () => {
+  await step('按「確認訂單」→ 試算表狀態變已確認／待出貨', async () => {
     await page.reload();
     const card = page.locator(`.order[data-id="${customerId}"]`);
     await card.waitFor();
     await card.locator('button[data-act=next]').click();
-    await page.waitForFunction(id => document.querySelector(`.order[data-id="${id}"] .badge`).textContent === '已確認', customerId);
-    assert.equal(sheet.data.find(r => r[0] === customerId)[8], '已確認');
+    await page.waitForFunction(id => document.querySelector(`.order[data-id="${id}"] .badge`).textContent === '已確認／待出貨', customerId);
+    assert.equal(sheet.data.find(r => r[0] === customerId)[8], '已確認／待出貨');
   });
 
   await step('編輯：已出貨＋已付款＋物流單號 → 寫回試算表', async () => {
@@ -172,7 +172,7 @@ const server = http.createServer((req, res) => {
     assert.ok(row[10] && row[14], '出貨日期與收款日期應自動填入');
   });
 
-  await step('代客下單：貼訊息自動帶入 → 寫入試算表（已確認）', async () => {
+  await step('代客下單：貼訊息自動帶入 → 寫入試算表（已確認／待出貨）', async () => {
     await page.click('nav.tabs button[data-view=new]');
     await page.fill('#rawMessage', '王小明 0912-345-678 高雄市三民區建工路10號 兩箱10斤裝 管理室代收');
     await page.click('#parseButton');
@@ -187,7 +187,7 @@ const server = http.createServer((req, res) => {
     await page.waitForSelector('#newNotice.ok');
     const row = sheet.data.find(r => r[2] === '王小明');
     assert.ok(row, '試算表沒有代客訂單');
-    assert.deepEqual([row[5], row[6], row[8], row[13]], ['愛文芒果｜10斤裝', 2, '已確認', 2200]);
+    assert.deepEqual([row[5], row[6], row[8], row[13]], ['愛文芒果｜10斤裝', 2, '已確認／待出貨', 2200]);
   });
 
   await step('訂單篩選與統計：待出貨 1 筆、備貨 10斤裝 2 箱', async () => {

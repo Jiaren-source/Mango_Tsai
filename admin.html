@@ -98,7 +98,7 @@ dialog .row{display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;margi
   <!-- 代客下單 -->
   <section class="view" id="view-new" aria-labelledby="h-new" hidden>
     <h2 id="h-new">代客下單（電話、LINE 訂單）</h2>
-    <p class="muted">客戶自行訂購請給他們「客戶訂購表單」連結。這裡是店家幫客戶登記，送出後直接寫入私人試算表，狀態為「已確認」。</p>
+    <p class="muted">客戶自行訂購請給他們「客戶訂購表單」連結。這裡是店家幫客戶登記，送出後直接寫入私人試算表，狀態為「已確認／待出貨」。</p>
     <div class="card">
       <label for="rawMessage">貼上客戶訊息（選用，可自動帶入欄位）</label>
       <textarea id="rawMessage" placeholder="例如：王小明 0912345678 高雄市三民區建工路10號 兩箱10斤裝 管理室代收"></textarea>
@@ -127,7 +127,7 @@ dialog .row{display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;margi
     <h2 id="h-stats">統計</h2>
     <div class="stats" id="statCards"></div>
     <div class="card">
-      <h3 style="margin-top:0">待出貨備貨量（待確認＋已確認）</h3>
+      <h3 style="margin-top:0">待出貨備貨量（待確認＋已確認／待出貨）</h3>
       <table><thead><tr><th>規格</th><th>箱數</th><th>訂單數</th></tr></thead><tbody id="prepTable"></tbody></table>
     </div>
     <div class="card" style="margin-top:.9rem">
@@ -191,12 +191,13 @@ const SYNC_KEY = 'tsaiPapaAiwen_sheetSync_v1';
 
 const STATUS = {
   pending:   { label: '待確認', sheet: '待確認' },
-  confirmed: { label: '已確認', sheet: '已確認' },
+  confirmed: { label: '已確認／待出貨', sheet: '已確認／待出貨' },
   shipped:   { label: '已出貨', sheet: '已出貨' },
-  completed: { label: '已完成', sheet: '已完成' },
+  completed: { label: '已送達', sheet: '已送達' },
   cancelled: { label: '已取消', sheet: '已取消' }
 };
-const PAYMENTS = ['未付款', '已付款', '貨到付款'];
+// STATUS 的 sheet 值與 PAYMENTS 必須與試算表下拉選單一致（tests 會檢查）
+const PAYMENTS = ['未付款', '已付款', '貨到付款', '已退款'];
 const OPEN_STATUSES = ['pending', 'confirmed'];
 
 const $ = id => document.getElementById(id);
@@ -262,9 +263,9 @@ async function api(payload) {
 function sheetStatusKey(text = '') {
   const t = String(text);
   if (/取消/.test(t)) return 'cancelled';
-  if (/完成|結案/.test(t)) return 'completed';
+  if (/送達|完成|結案/.test(t)) return 'completed';
+  if (/已確認|待出貨/.test(t)) return 'confirmed';
   if (/出貨|寄出|配送/.test(t)) return 'shipped';
-  if (/已確認/.test(t)) return 'confirmed';
   return 'pending';
 }
 function sheetDateISO(text) {
@@ -364,7 +365,7 @@ function renderOrders() {
 }
 
 function nextStep(o) {
-  const map = { pending: ['confirmed', '確認訂單'], confirmed: ['shipped', '標記已出貨'], shipped: ['completed', '標記已完成'] };
+  const map = { pending: ['confirmed', '確認訂單'], confirmed: ['shipped', '標記已出貨'], shipped: ['completed', '標記已送達'] };
   const n = map[o.status];
   return n ? `<button type="button" class="btn primary" data-act="next" data-next="${n[0]}">${n[1]}</button>` : '';
 }

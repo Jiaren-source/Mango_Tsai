@@ -88,7 +88,7 @@ test('API：讀取訂單', () => {
   assert.deepEqual(r.products.map(p => p.price), [600, 1100]);
 });
 
-test('API：代客新增訂單 → 狀態已確認、不寄信、可重送', () => {
+test('API：代客新增訂單 → 狀態已確認／待出貨、不寄信、可重送', () => {
   const { sheet, mails, gas } = setup();
   const order = good({ consent: undefined });
   const a = post(gas, { action: 'addOrder', token: 'secret-token', order });
@@ -97,7 +97,7 @@ test('API：代客新增訂單 → 狀態已確認、不寄信、可重送', () 
   assert.equal(a.created, true);
   assert.equal(b.created, false);
   assert.equal(sheet.data.length, 2);
-  assert.equal(sheet.data[1][8], '已確認');
+  assert.equal(sheet.data[1][8], '已確認／待出貨');
   assert.equal(mails.length, 0);
 });
 
@@ -120,7 +120,7 @@ test('API：拒絕不支援的狀態與不存在的訂單', () => {
   const { gas } = setup();
   const { id } = gas.submitOrder(good());
   assert.match(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { status: '亂填' } }).error, /不支援/);
-  assert.match(post(gas, { action: 'updateOrder', token: 'secret-token', id: 'MT-NONE', fields: { status: '已完成' } }).error, /找不到/);
+  assert.match(post(gas, { action: 'updateOrder', token: 'secret-token', id: 'MT-NONE', fields: { status: '已送達' } }).error, /找不到/);
   assert.match(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { name: '改名' } }).error, /沒有可更新/);
 });
 
@@ -129,7 +129,7 @@ test('舊版 GET API 仍可用', () => {
   const { id } = gas.submitOrder(good());
   const r = JSON.parse(gas.doGet({ parameter: { action: 'setStatus', token: 'secret-token', id, status: '已完成' } }).text);
   assert.equal(r.ok, true);
-  assert.equal(sheet.data[1][8], '已完成');
+  assert.equal(sheet.data[1][8], '已送達'); // 舊名稱「已完成」對應到試算表的「已送達」
   const list = JSON.parse(gas.doGet({ parameter: { action: 'orders', token: 'secret-token' } }).text);
   assert.equal(list.orders.length, 1);
 });
@@ -138,4 +138,12 @@ test('試算表標題不符時拒絕接單', () => {
   const sheet = createSheet(['訂單編號', '錯誤欄位']);
   const gas = loadGas({ sheet, props: PROPS });
   assert.throws(() => gas.submitOrder(good()), /無法接單/);
+});
+
+test('所有訂單狀態與付款狀態都能寫入（符合試算表下拉選單）', () => {
+  const { sheet, gas } = setup();
+  const { id } = gas.submitOrder(good());
+  for (const status of gas.ORDER_STATUSES) assert.equal(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { status } }).ok, true, status);
+  for (const paymentStatus of gas.PAYMENT_STATUSES) assert.equal(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { paymentStatus } }).ok, true, paymentStatus);
+  assert.equal(sheet.data[1][9], '已退款');
 });

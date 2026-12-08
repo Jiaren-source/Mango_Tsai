@@ -4,15 +4,27 @@ const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
 
-function createSheet(headers, rows = []) {
+// 與真實試算表「訂單明細」相同的下拉選單（資料驗證，strict）
+const SHEET_VALIDATION = {
+  9: ['待確認', '已確認／待出貨', '已出貨', '已送達', '已取消', '測試（不出貨）'],
+  10: ['未付款', '已付款', '貨到付款', '已退款']
+};
+
+function createSheet(headers, rows = [], validation = SHEET_VALIDATION) {
   const data = [headers.slice(), ...rows.map(r => r.slice())];
+  const check = (r, c, v) => {
+    const list = validation[c];
+    if (r > 1 && list && v !== '' && !list.includes(v)) {
+      throw new Error(`儲存格 ${String.fromCharCode(64 + c)}${r} 設有資料驗證規則，而你在其中輸入的資料違反了相關規則。請輸入下列其中一個值：${list.join(', ')}。`);
+    }
+  };
   const width = () => Math.max(...data.map(r => r.length));
   const cell = (r, c) => (data[r - 1] || [])[c - 1];
   const display = v => v instanceof Date ? v.toISOString() : (v === undefined || v === null ? '' : String(v));
   const range = (r, c, nr = 1, nc = 1) => ({
     getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => display(cell(r + i, c + j)))),
-    setValues: vals => vals.forEach((row, i) => row.forEach((v, j) => { (data[r - 1 + i] ||= [])[c - 1 + j] = v; })),
-    setValue: v => { (data[r - 1] ||= [])[c - 1] = v; },
+    setValues: vals => { vals.forEach((row, i) => row.forEach((v, j) => check(r + i, c + j, v))); vals.forEach((row, i) => row.forEach((v, j) => { (data[r - 1 + i] ||= [])[c - 1 + j] = v; })); },
+    setValue: v => { check(r, c, v); (data[r - 1] ||= [])[c - 1] = v; },
     setNumberFormat: () => {},
     createTextFinder: text => ({ matchEntireCell: () => ({ findNext: () => {
       for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (display(cell(r + i, c + j)) === text) return {};
@@ -51,8 +63,8 @@ function loadGas({ sheet, props = {}, mails = [] } = {}) {
   };
   vm.createContext(ctx);
   const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
-  vm.runInContext(src + '\n;this.__exports = { submitOrder, doPost, doGet, MANGO_PRODUCTS, MANGO_HEADERS };', ctx);
+  vm.runInContext(src + '\n;this.__exports = { submitOrder, doPost, doGet, MANGO_PRODUCTS, MANGO_HEADERS, ORDER_STATUSES, PAYMENT_STATUSES };', ctx);
   return ctx.__exports;
 }
 
-module.exports = { createSheet, loadGas };
+module.exports = { createSheet, loadGas, SHEET_VALIDATION };

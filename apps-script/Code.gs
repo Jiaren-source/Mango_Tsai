@@ -32,8 +32,12 @@ const MANGO_PRODUCTS = Object.freeze({
   '10jin': Object.freeze({ name: '愛文芒果｜10斤裝', price: 1100, label: '愛文芒果｜10斤裝　NT$1,100（含運）' })
 });
 
-const ORDER_STATUSES = ['待確認', '已確認', '已出貨', '已完成', '已取消'];
-const PAYMENT_STATUSES = ['未付款', '已付款', '貨到付款'];
+// 必須與試算表「訂單狀態」「付款狀態」欄的下拉選單（資料驗證）完全一致
+const ORDER_STATUSES = ['待確認', '已確認／待出貨', '已出貨', '已送達', '已取消'];
+const PAYMENT_STATUSES = ['未付款', '已付款', '貨到付款', '已退款'];
+const CONFIRMED_STATUS = '已確認／待出貨';
+// 舊版管理中心送來的狀態名稱 → 試算表名稱
+const LEGACY_STATUS = { '已確認': '已確認／待出貨', '已完成': '已送達' };
 const TEST_NAME = '系統測試不出貨';
 
 const ORDERS_COLUMN_MAP = {
@@ -97,7 +101,7 @@ function handleApi_(body) {
         return { ok: true, orders: readOrders_(), products: productList_() };
       case 'addOrder': {
         const order = validateOrder_(body.order, { requireConsent: false });
-        const result = appendOrder_(order, { rateLimit: false, status: '已確認' });
+        const result = appendOrder_(order, { rateLimit: false, status: CONFIRMED_STATUS });
         return { ok: true, id: result.id, created: result.created };
       }
       case 'updateOrder':
@@ -114,7 +118,7 @@ function handleApi_(body) {
 function handleLegacyGet_(p) {
   if (p.action === 'orders') return json_(handleApi_({ action: 'orders', token: p.token }));
   if (p.action === 'setStatus') {
-    return json_(handleApi_({ action: 'updateOrder', token: p.token, id: p.id, fields: { status: p.status } }));
+    return json_(handleApi_({ action: 'updateOrder', token: p.token, id: p.id, fields: { status: LEGACY_STATUS[p.status] || p.status } }));
   }
   return json_({ ok: false, error: '未知的 action' });
 }
