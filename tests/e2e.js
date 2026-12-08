@@ -111,6 +111,35 @@ const server = http.createServer((req, res) => {
     await ctx.close();
   });
 
+  await step('客戶表單送出錯誤資料 → 顯示具體原因（例如電話格式）', async () => {
+    const { page, ctx } = await newPage({ width: 390, height: 844 });
+    await page.exposeFunction('__submit', data => {
+      try { return { ok: true, value: gas.submitOrder(data) }; } catch (e) { return { ok: false, error: e.message }; }
+    });
+    await page.addInitScript(() => {
+      window.google = { script: { run: (() => {
+        const make = (ok, fail) => ({
+          withSuccessHandler: f => make(f, fail), withFailureHandler: f => make(ok, f),
+          submitOrder: d => window.__submit(d).then(r => r.ok ? ok(r.value) : fail(new Error(r.error)))
+        });
+        return make(() => {}, () => {});
+      })() } };
+    });
+    await page.goto(base + '/__form');
+    const before = sheet.data.length;
+    await page.fill('#name', '林小美');
+    await page.fill('#phone', '12345678');
+    await page.fill('#address', '屏東縣枋寮鄉中山路一段100號');
+    await page.selectOption('#product', '10jin');
+    await page.fill('#quantity', '1');
+    await page.check('#consent');
+    await page.click('#send');
+    await page.waitForFunction(() => document.getElementById('error').textContent.length > 0);
+    assert.equal(await page.textContent('#error'), '請輸入有效的台灣手機或市話（含區碼）。');
+    assert.equal(sheet.data.length, before);
+    await ctx.close();
+  });
+
   // 3. 訂單管理中心
   const { page, ctx } = await newPage();
   await step('舊網址 historical-orders.html 轉到 admin.html，保留本機舊訂單', async () => {

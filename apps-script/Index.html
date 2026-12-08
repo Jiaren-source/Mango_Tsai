@@ -85,13 +85,17 @@ button:disabled{opacity:.6;cursor:wait}.error{color:#922f25;line-height:1.55;mar
     if (!window.google?.script?.run) {
       resetSending(); error.textContent='目前是預覽，尚未連上訂單表。'; return;
     }
-    const fail = () => {
+    const fail = err => {
       resetSending();
-      error.textContent='尚未取得送達確認。請先確認各欄位，稍等後在本頁重試；不需要重複開表單。';
+      // 後端的檢查訊息（中文）直接顯示，客人才知道要改哪一欄；其他錯誤（網路等）顯示通用說明
+      const msg = String((err && err.message) || err || '').replace(/^(Exception|Error):\s*/, '');
+      error.textContent = /[\u4e00-\u9fff]/.test(msg) && msg.length <= 80
+        ? msg
+        : '尚未取得送達確認。請先確認各欄位，稍等後在本頁重試；不需要重複開表單。';
     };
     try {
       google.script.run.withSuccessHandler(result => {
-        if (!result || !/^MT-[0-9A-F]{18}$/.test(result.id)) return fail();
+        if (!result || !/^MT-[0-9A-F]{18}$/.test(result.id)) return fail(null);
         document.getElementById('receipt').textContent=result.id;
         form.reset(); form.hidden=true; success.hidden=false; success.focus();
         resetSending();
