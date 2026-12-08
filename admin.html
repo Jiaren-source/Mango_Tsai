@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#176540">
+<title>枋寮蔡爸爸｜訂單管理中心</title>
+<style>
+:root{color-scheme:light;--ink:#163e2c;--muted:#4d6a5b;--green:#176540;--green-d:#0f4f31;--lime:#e7f2d9;--gold:#fff0c0;--line:#d6e3d2;--bg:#f7fbf2;--red:#a3372b;--blue:#1d5fa8;--orange:#a75a00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Noto Sans TC",sans-serif}
+a{color:var(--green)}
+.wrap{width:min(100% - 1.5rem,1100px);margin-inline:auto}
+header.top{position:sticky;top:0;z-index:10;background:#fffffff2;border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.6rem 0;flex-wrap:wrap}
+.brand{font-weight:850;font-size:1.1rem}
+.brand small{display:block;font-weight:600;font-size:.8rem;color:var(--muted)}
+nav.tabs{display:flex;gap:.35rem;flex-wrap:wrap}
+nav.tabs button,.btn{font:inherit;font-weight:750;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:11px;padding:.5rem .9rem;min-height:44px;cursor:pointer}
+nav.tabs button[aria-selected=true]{background:var(--green);border-color:var(--green);color:#fff}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+.btn.primary:hover{background:var(--green-d)}
+.btn.danger{color:var(--red);border-color:#efc9c3;background:#fff6f4}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn:focus-visible,nav.tabs button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #86bb75;outline-offset:2px}
+.extlink{display:inline-flex;align-items:center;min-height:44px;padding:.5rem .9rem;border-radius:11px;background:var(--gold);border:1px solid #e8d69d;font-weight:800;text-decoration:none;color:var(--ink)}
+main{padding:1.1rem 0 4rem}
+section.view[hidden]{display:none}
+h2{font-size:1.35rem;margin:.2rem 0 .8rem}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:1rem 1.1rem;box-shadow:0 8px 26px #20482910}
+.syncbar{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}
+.syncbar p{margin:0;color:var(--muted);font-weight:650}
+.filters{display:flex;gap:.4rem;flex-wrap:wrap;margin:.4rem 0 .8rem}
+.chip{font:inherit;font-weight:750;font-size:.92rem;border:1px solid var(--line);background:#fff;border-radius:999px;padding:.35rem .8rem;min-height:38px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+input,select,textarea{font:inherit;font-size:16px;width:100%;color:var(--ink);border:1px solid #aebdb2;background:#fcfdfa;border-radius:10px;padding:.55rem .7rem;min-height:44px}
+textarea{min-height:90px;resize:vertical}
+label{display:block;font-weight:750;margin:0 0 .3rem}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
+.grid .wide{grid-column:1/-1}
+.orders{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:.85rem}
+.order h3{margin:.15rem 0;font-size:1.12rem}
+.order .meta{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;font-size:.82rem;color:var(--muted)}
+.badge{display:inline-block;border-radius:999px;padding:.1rem .6rem;font-weight:800;font-size:.8rem}
+.s-pending{background:#ffedd5;color:var(--orange)}.s-confirmed{background:#fef9c3;color:#7a5b00}.s-shipped{background:#dbeafe;color:var(--blue)}.s-completed{background:#dcfce7;color:var(--green)}.s-cancelled{background:#eee;color:#555}
+.src{background:var(--lime);color:var(--green)}.src.local{background:#f1f1f1;color:#555}
+.order dl{display:grid;grid-template-columns:auto 1fr;gap:.15rem .6rem;margin:.6rem 0;font-size:.95rem}
+.order dt{color:var(--muted);font-weight:700}.order dd{margin:0;overflow-wrap:anywhere}
+.order .total{font-weight:850;color:var(--orange);font-size:1.15rem}
+.order .actions{display:flex;gap:.4rem;flex-wrap:wrap}
+.empty{padding:2rem;text-align:center;color:var(--muted);border:1px dashed #b8c8b5;border-radius:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.7rem;margin-bottom:1rem}
+.stat p{margin:0;color:var(--muted);font-weight:700;font-size:.9rem}.stat strong{font-size:1.5rem}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--line)}
+.notice{margin:.6rem 0;padding:.6rem .8rem;border-radius:12px;font-weight:650}
+.notice.ok{background:#e9f7e6;color:var(--green)}.notice.warn{background:#fff6dc;color:#7a5200}.notice.err{background:#fdecea;color:var(--red)}
+.notice:empty{display:none}
+.muted{color:var(--muted)}.small{font-size:.88rem}
+dialog{border:0;border-radius:18px;padding:0;width:min(560px,100% - 1.5rem);box-shadow:0 20px 60px #0004}
+dialog::backdrop{background:#0006}
+dialog form{padding:1.1rem 1.2rem}
+dialog .row{display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;margin-top:1rem}
+#toast{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);background:#173b2a;color:#fff;padding:.65rem 1rem;border-radius:12px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:50}
+#toast.show{opacity:1}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.orders{grid-template-columns:1fr}nav.tabs{width:100%;flex-wrap:nowrap}nav.tabs button{flex:1;padding:.5rem .25rem;white-space:nowrap;font-size:.95rem}}
+@media print{header.top,.syncbar,.filters,.actions,nav{display:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">🥭 枋寮蔡爸爸｜訂單管理中心<small>店家專用・資料存放於私人試算表</small></div>
+    <nav class="tabs" role="tablist" aria-label="功能">
+      <button type="button" role="tab" data-view="orders" aria-selected="true">訂單</button>
+      <button type="button" role="tab" data-view="new" aria-selected="false">代客下單</button>
+      <button type="button" role="tab" data-view="stats" aria-selected="false">統計匯出</button>
+      <button type="button" role="tab" data-view="settings" aria-selected="false">設定</button>
+    </nav>
+    <a class="extlink" id="customer-form-link" target="_blank" rel="noopener noreferrer" href="https://script.google.com/macros/s/AKfycbyp8sG9etS5oy-baDBXj05ofviBLqYmUPisxm6tkOHzouKqhp2ckcQfGk3uPUnUqBqR/exec">客戶訂購表單 ↗</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- 訂單 -->
+  <section class="view" id="view-orders" aria-labelledby="h-orders">
+    <div class="syncbar">
+      <p id="syncStatus" role="status">尚未同步</p>
+      <button type="button" class="btn primary" id="syncButton">從試算表同步</button>
+    </div>
+    <h2 id="h-orders">訂單總覽</h2>
+    <input id="search" type="search" placeholder="搜尋姓名、電話、地址或訂單編號" aria-label="搜尋訂單">
+    <div class="filters" id="filters"></div>
+    <div class="orders" id="orderList"></div>
+    <p class="empty" id="ordersEmpty" hidden>沒有符合條件的訂單。</p>
+  </section>
+
+  <!-- 代客下單 -->
+  <section class="view" id="view-new" aria-labelledby="h-new" hidden>
+    <h2 id="h-new">代客下單（電話、LINE 訂單）</h2>
+    <p class="muted">客戶自行訂購請給他們「客戶訂購表單」連結。這裡是店家幫客戶登記，送出後直接寫入私人試算表，狀態為「已確認」。</p>
+    <div class="card">
+      <label for="rawMessage">貼上客戶訊息（選用，可自動帶入欄位）</label>
+      <textarea id="rawMessage" placeholder="例如：王小明 0912345678 高雄市三民區建工路10號 兩箱10斤裝 管理室代收"></textarea>
+      <div class="actions" style="margin-top:.5rem;display:flex;gap:.4rem;flex-wrap:wrap">
+        <button type="button" class="btn" id="parseButton">自動帶入</button>
+      </div>
+      <p class="notice" id="parseNotice" role="status"></p>
+    </div>
+    <form id="newOrderForm" class="card" style="margin-top:.9rem" novalidate>
+      <div class="grid">
+        <div><label for="nName">收件人姓名</label><input id="nName" required minlength="2" maxlength="45" autocomplete="off"></div>
+        <div><label for="nPhone">電話</label><input id="nPhone" type="tel" required maxlength="24" autocomplete="off"></div>
+        <div class="wide"><label for="nAddress">收件地址</label><input id="nAddress" required minlength="8" maxlength="180" autocomplete="off"></div>
+        <div><label for="nProduct">規格</label><select id="nProduct" required></select></div>
+        <div><label for="nQty">數量（箱）</label><input id="nQty" type="number" min="1" max="99" step="1" value="1" required></div>
+        <div class="wide"><label for="nNotes">備註</label><textarea id="nNotes" maxlength="400"></textarea></div>
+      </div>
+      <p class="muted small" id="nTotal"></p>
+      <p class="notice" id="newNotice" role="alert"></p>
+      <button type="submit" class="btn primary" id="newSubmit">寫入試算表</button>
+    </form>
+  </section>
+
+  <!-- 統計匯出 -->
+  <section class="view" id="view-stats" aria-labelledby="h-stats" hidden>
+    <h2 id="h-stats">統計</h2>
+    <div class="stats" id="statCards"></div>
+    <div class="card">
+      <h3 style="margin-top:0">待出貨備貨量（待確認＋已確認）</h3>
+      <table><thead><tr><th>規格</th><th>箱數</th><th>訂單數</th></tr></thead><tbody id="prepTable"></tbody></table>
+    </div>
+    <div class="card" style="margin-top:.9rem">
+      <h3 style="margin-top:0">匯出與備份</h3>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+        <select id="csvScope" style="width:auto"><option value="all">全部訂單</option><option value="open">待出貨訂單</option></select>
+        <button type="button" class="btn" id="csvButton">匯出 CSV</button>
+        <button type="button" class="btn" id="jsonButton">備份本機舊訂單（JSON）</button>
+        <label class="btn" style="margin:0;display:inline-flex;align-items:center">匯入本機備份<input type="file" id="jsonImport" accept="application/json,.json" hidden></label>
+      </div>
+      <p class="muted small">試算表訂單以 Google 試算表為正本；JSON 備份只包含本機舊訂單（2026 年 12 月前在本機建立的紀錄）。</p>
+    </div>
+  </section>
+
+  <!-- 設定 -->
+  <section class="view" id="view-settings" aria-labelledby="h-settings" hidden>
+    <h2 id="h-settings">試算表同步設定</h2>
+    <form id="settingsForm" class="card">
+      <label for="syncUrl">Apps Script 網址（/exec 結尾）</label>
+      <input id="syncUrl" type="url" required placeholder="https://script.google.com/macros/s/.../exec">
+      <label for="syncToken" style="margin-top:.8rem">同步密碼（Apps Script 指令碼屬性 ORDERS_API_TOKEN）</label>
+      <input id="syncToken" type="password" required autocomplete="off">
+      <p class="muted small">設定只存在這台裝置的瀏覽器，不會上傳到 GitHub。</p>
+      <p class="notice" id="settingsNotice" role="status"></p>
+      <button type="submit" class="btn primary">儲存並測試連線</button>
+    </form>
+  </section>
+</main>
+
+<dialog id="editDialog" aria-labelledby="editTitle">
+  <form method="dialog" id="editForm">
+    <h2 id="editTitle">更新訂單</h2>
+    <p class="muted small" id="editInfo"></p>
+    <div class="grid">
+      <div><label for="eStatus">訂單狀態</label><select id="eStatus"></select></div>
+      <div><label for="ePayment">付款狀態</label><select id="ePayment"></select></div>
+      <div class="wide"><label for="eTracking">物流單號</label><input id="eTracking" maxlength="400"></div>
+      <div class="wide"><label for="eFollow">追蹤備註</label><textarea id="eFollow" maxlength="400"></textarea></div>
+    </div>
+    <p class="notice" id="editNotice" role="alert"></p>
+    <div class="row">
+      <button type="button" class="btn danger" id="eDelete" hidden>刪除本機紀錄</button>
+      <button type="button" class="btn" id="eCancel">取消</button>
+      <button type="submit" class="btn primary" id="eSave">儲存</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* ===== 設定：品項與價格需與 apps-script/Code.gs、index.html 一致（tests 會檢查） ===== */
+const ORDER_FORM_URL = 'https://script.google.com/macros/s/AKfycbyp8sG9etS5oy-baDBXj05ofviBLqYmUPisxm6tkOHzouKqhp2ckcQfGk3uPUnUqBqR/exec';
+const PRODUCTS = [
+  { key: '5jin',  name: '愛文芒果｜5斤裝',  price: 600 },
+  { key: '10jin', name: '愛文芒果｜10斤裝', price: 1100 }
+];
+// 與舊版頁面共用的 localStorage key，保留既有本機訂單與同步設定
+const STORAGE_KEY = 'tsaiPapaAiwen_orders_v1';
+const SYNC_KEY = 'tsaiPapaAiwen_sheetSync_v1';
+
+const STATUS = {
+  pending:   { label: '待確認', sheet: '待確認' },
+  confirmed: { label: '已確認', sheet: '已確認' },
+  shipped:   { label: '已出貨', sheet: '已出貨' },
+  completed: { label: '已完成', sheet: '已完成' },
+  cancelled: { label: '已取消', sheet: '已取消' }
+};
+const PAYMENTS = ['未付款', '已付款', '貨到付款'];
+const OPEN_STATUSES = ['pending', 'confirmed'];
+
+const $ = id => document.getElementById(id);
+let orders = [];
+let filter = 'all';
+let editingId = null;
+
+/* ===== 工具 ===== */
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function money(n) { return 'NT$' + Number(n || 0).toLocaleString('zh-TW'); }
+function fmtDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return iso || '';
+  return d.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+function today() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function notice(el, kind, text) { el.className = 'notice ' + kind; el.textContent = text; }
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const a = crypto.getRandomValues(new Uint8Array(16)); a[6] = (a[6] & 15) | 64; a[8] = (a[8] & 63) | 128;
+  const x = Array.from(a, n => n.toString(16).padStart(2, '0')).join('');
+  return x.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+/* ===== 本機資料 ===== */
+function loadLocal() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return Array.isArray(saved) ? saved.map(normalizeLocal) : [];
+  } catch { return []; }
+}
+function normalizeLocal(o) {
+  return { ...o, source: o.source === 'sheet' ? 'sheet' : 'local', status: STATUS[o.status] ? o.status : 'pending', items: Array.isArray(o.items) ? o.items : [] };
+}
+function persist() { localStorage.setItem(STORAGE_KEY, JSON.stringify(orders)); }
+function getSync() { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; } }
+function setSync(patch) { localStorage.setItem(SYNC_KEY, JSON.stringify({ ...getSync(), ...patch })); }
+
+function orderTotal(o) {
+  if (Number(o.amount) > 0) return Number(o.amount);
+  return (o.items || []).reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.price) || 0), 0);
+}
+
+/* ===== 試算表 API ===== */
+async function api(payload) {
+  const cfg = getSync();
+  if (!cfg.url || !cfg.token) throw new Error('尚未完成同步設定（請到「設定」分頁）');
+  // text/plain 避免 CORS 預檢；Apps Script doPost 解析 JSON
+  const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, token: cfg.token }), redirect: 'follow' });
+  if (!res.ok) throw new Error('連線失敗（HTTP ' + res.status + '）');
+  let data;
+  try { data = await res.json(); } catch { throw new Error('回應不是 JSON：請確認 Apps Script 已更新為最新版並重新部署'); }
+  if (!data.ok) throw new Error(data.error || '未知錯誤');
+  return data;
+}
+
+function sheetStatusKey(text = '') {
+  const t = String(text);
+  if (/取消/.test(t)) return 'cancelled';
+  if (/完成|結案/.test(t)) return 'completed';
+  if (/出貨|寄出|配送/.test(t)) return 'shipped';
+  if (/已確認/.test(t)) return 'confirmed';
+  return 'pending';
+}
+function sheetDateISO(text) {
+  const m = String(text || '').match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return text || '';
+  const p = v => String(v || 0).padStart(2, '0');
+  return `${m[1]}-${p(m[2])}-${p(m[3])}T${p(m[4])}:${p(m[5])}:${p(m[6])}+08:00`;
+}
+function fromSheet(row) {
+  const name = String(row.product || '').trim();
+  const product = PRODUCTS.find(p => p.name === name);
+  const qty = Number(row.quantity) || 1;
+  return {
+    id: String(row.id), source: 'sheet', createdAt: sheetDateISO(row.orderDate),
+    customerName: row.name || '', phone: String(row.phone || ''), address: row.address || '',
+    items: [{ name: product?.name || name || '愛文芒果', quantity: qty, unit: '箱', price: product?.price || 0 }],
+    amount: Number(String(row.amount || '').replace(/[^\d.]/g, '')) || (product ? product.price * qty : 0),
+    status: sheetStatusKey(row.status), sheetStatus: row.status || '',
+    paymentStatus: row.paymentStatus || '未付款', shipDate: row.shipDate || '', paidDate: row.paidDate || '',
+    trackingNo: row.trackingNo || '', notes: row.notes || '', followUpNotes: row.followUpNotes || ''
+  };
+}
+
+async function sync() {
+  const cfg = getSync();
+  if (!cfg.url || !cfg.token) { $('syncStatus').textContent = '尚未設定同步：請到「設定」分頁填入同步密碼。'; return false; }
+  $('syncButton').disabled = true; $('syncStatus').textContent = '同步中…';
+  try {
+    const data = await api({ action: 'orders' });
+    const sheetOrders = (data.orders || []).filter(r => r.id && !/測試/.test(r.status || '')).map(fromSheet);
+    const ids = new Set(sheetOrders.map(o => o.id));
+    const localOnly = orders.filter(o => o.source !== 'sheet' && !ids.has(o.id));
+    orders = [...sheetOrders, ...localOnly];
+    persist();
+    const at = new Date().toISOString(); setSync({ lastSyncedAt: at });
+    $('syncStatus').textContent = `已同步 ${sheetOrders.length} 筆試算表訂單（${fmtDate(at)}）`;
+    render();
+    return true;
+  } catch (e) {
+    $('syncStatus').textContent = '同步失敗：' + e.message;
+    return false;
+  } finally { $('syncButton').disabled = false; }
+}
+
+/* ===== 畫面 ===== */
+function showView(name) {
+  document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === name)));
+  document.querySelectorAll('section.view').forEach(s => { s.hidden = s.id !== 'view-' + name; });
+  if (name === 'settings') { const c = getSync(); $('syncUrl').value = c.url || ORDER_FORM_URL; $('syncToken').value = c.token || ''; }
+  if (name === 'stats') renderStats();
+}
+
+function sorted() { return [...orders].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))); }
+
+function renderFilters() {
+  const defs = [['all', '全部'], ['open', '待出貨'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label])];
+  $('filters').innerHTML = defs.map(([k, label]) => {
+    const n = k === 'all' ? orders.length : k === 'open' ? orders.filter(o => OPEN_STATUSES.includes(o.status)).length : orders.filter(o => o.status === k).length;
+    return `<button type="button" class="chip" data-filter="${k}" aria-pressed="${filter === k}">${label} ${n}</button>`;
+  }).join('');
+}
+
+function renderOrders() {
+  renderFilters();
+  const q = $('search').value.trim().toLowerCase();
+  const list = sorted().filter(o => {
+    const okStatus = filter === 'all' || (filter === 'open' ? OPEN_STATUSES.includes(o.status) : o.status === filter);
+    const text = [o.customerName, o.phone, o.address, o.id, ...(o.items || []).map(i => i.name)].join(' ').toLowerCase();
+    return okStatus && text.includes(q);
+  });
+  $('ordersEmpty').hidden = list.length > 0;
+  $('orderList').innerHTML = list.map(o => {
+    const st = STATUS[o.status] || STATUS.pending;
+    const items = (o.items || []).map(i => `${esc(i.name)} × ${Number(i.quantity)}${esc(i.unit || '箱')}`).join('<br>');
+    return `<article class="card order" data-id="${esc(o.id)}">
+      <div class="meta"><span class="badge s-${o.status}">${st.label}</span>
+        <span class="badge src ${o.source === 'sheet' ? '' : 'local'}">${o.source === 'sheet' ? '試算表' : '本機舊訂單'}</span>
+        <span>${esc(o.id)}</span></div>
+      <h3>${esc(o.customerName)}</h3>
+      <dl>
+        <dt>訂購</dt><dd>${items}</dd>
+        <dt>電話</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd>
+        <dt>地址</dt><dd>${esc(o.address)}</dd>
+        <dt>日期</dt><dd>${esc(fmtDate(o.createdAt))}</dd>
+        <dt>付款</dt><dd>${esc(o.paymentStatus || o.payment || '未填')}</dd>
+        ${o.trackingNo ? `<dt>物流</dt><dd>${esc(o.trackingNo)}</dd>` : ''}
+        ${o.notes ? `<dt>備註</dt><dd>${esc(o.notes)}</dd>` : ''}
+        ${o.followUpNotes ? `<dt>追蹤</dt><dd>${esc(o.followUpNotes)}</dd>` : ''}
+      </dl>
+      <p class="total">${money(orderTotal(o))}</p>
+      <div class="actions">
+        ${nextStep(o)}
+        <button type="button" class="btn" data-act="edit">編輯</button>
+      </div>
+    </article>`;
+  }).join('');
+}
+
+function nextStep(o) {
+  const map = { pending: ['confirmed', '確認訂單'], confirmed: ['shipped', '標記已出貨'], shipped: ['completed', '標記已完成'] };
+  const n = map[o.status];
+  return n ? `<button type="button" class="btn primary" data-act="next" data-next="${n[0]}">${n[1]}</button>` : '';
+}
+
+function renderStats() {
+  const active = orders.filter(o => o.status !== 'cancelled');
+  const open = orders.filter(o => OPEN_STATUSES.includes(o.status));
+  const paid = active.filter(o => o.paymentStatus === '已付款');
+  const cards = [
+    ['全部訂單', orders.length], ['待出貨', open.length], ['已出貨', orders.filter(o => o.status === 'shipped').length],
+    ['應收總額', money(active.reduce((s, o) => s + orderTotal(o), 0))], ['已收款', money(paid.reduce((s, o) => s + orderTotal(o), 0))]
+  ];
+  $('statCards').innerHTML = cards.map(([l, v]) => `<div class="card stat"><p>${l}</p><strong>${v}</strong></div>`).join('');
+  const prep = {};
+  open.forEach(o => (o.items || []).forEach(i => {
+    prep[i.name] ??= { qty: 0, n: 0 }; prep[i.name].qty += Number(i.quantity) || 0; prep[i.name].n += 1;
+  }));
+  const rows = Object.entries(prep);
+  $('prepTable').innerHTML = rows.length ? rows.map(([name, v]) => `<tr><td>${esc(name)}</td><td>${v.qty}</td><td>${v.n}</td></tr>`).join('')
+    : '<tr><td colspan="3" class="muted">目前沒有待出貨訂單</td></tr>';
+}
+
+function render() { renderOrders(); if (!$('view-stats').hidden) renderStats(); }
+
+/* ===== 訂單更新 ===== */
+async function updateOrder(id, fields) {
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  if (o.source === 'sheet') {
+    const sheetFields = { ...fields };
+    if (fields.status) sheetFields.status = STATUS[fields.status].sheet;
+    await api({ action: 'updateOrder', id, fields: sheetFields });
+  }
+  Object.assign(o, fields);
+  if (fields.status === 'shipped' && !o.shipDate) o.shipDate = today();
+  persist(); render();
+}
+
+function openEdit(id) {
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  editingId = id;
+  $('editTitle').textContent = '更新訂單｜' + o.customerName;
+  $('editInfo').textContent = `${o.id}・${o.source === 'sheet' ? '儲存後寫回試算表' : '本機舊訂單（只存在這台裝置）'}`;
+  $('eStatus').innerHTML = Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v.label}</option>`).join('');
+  const pay = o.paymentStatus || '未付款';
+  $('ePayment').innerHTML = [...new Set([...PAYMENTS, pay])].map(p => `<option ${p === pay ? 'selected' : ''}>${esc(p)}</option>`).join('');
+  $('eTracking').value = o.trackingNo || '';
+  $('eFollow').value = o.followUpNotes || '';
+  $('eDelete').hidden = o.source === 'sheet';
+  $('editNotice').textContent = '';
+  $('editDialog').showModal();
+}
+
+/* ===== 代客下單 ===== */
+const CN = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+function cnNum(t) {
+  if (/^\d+$/.test(t)) return Number(t);
+  if (t.includes('十')) { const [a, b] = t.split('十'); return (a ? CN[a] || 1 : 1) * 10 + (b ? CN[b] || 0 : 0); }
+  return CN[t] || 1;
+}
+function parseMessage(raw) {
+  const out = {};
+  const phone = raw.match(/(?:\+?886[-\s]?)?0?9\d{2}[-\s]?\d{3}[-\s]?\d{3}|0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4}/);
+  if (phone) out.phone = phone[0].replace(/[\s-]/g, '').replace(/^\+?886/, '0');
+  if (phone) {
+    const before = raw.slice(0, phone.index).trim().split(/[\s,，、\n]+/).filter(Boolean);
+    out.name = [...before].reverse().find(t => /^[一-鿿]{2,4}$/.test(t));
+  }
+  out.name ||= raw.match(/(?:姓名|收件人)[:：\s]*([一-鿿]{2,4})/)?.[1] || raw.match(/^([一-鿿]{2,4})(?=[\s,，])/)?.[1];
+  const addr = raw.match(/(?:(?:台|臺)北市|新北市|桃園市|(?:台|臺)中市|(?:台|臺)南市|高雄市|基隆市|新竹市|嘉義市|新竹縣|苗栗縣|彰化縣|南投縣|雲林縣|嘉義縣|屏東縣|宜蘭縣|花蓮縣|(?:台|臺)東縣|澎湖縣|金門縣|連江縣)[^\s,，\n]+/);
+  if (addr) out.address = addr[0];
+  const spec = raw.match(/(?:(\d+|[一二兩三四五六七八九十]+)\s*箱\s*)?(?:愛文)?(?:芒果)?\s*(5|五|10|十)\s*斤(?:裝)?(?:\s*(\d+|[一二兩三四五六七八九十]+)\s*箱)?/);
+  if (spec) {
+    out.product = /^(5|五)$/.test(spec[2]) ? '5jin' : '10jin';
+    out.quantity = cnNum(spec[1] || spec[3] || '1');
+  }
+  let rest = raw;
+  [phone?.[0], out.name, out.address, spec?.[0]].filter(Boolean).forEach(s => { rest = rest.replace(s, ' '); });
+  out.notes = rest.replace(/\s+/g, ' ').trim();
+  return out;
+}
+
+function updateNewTotal() {
+  const p = PRODUCTS.find(x => x.key === $('nProduct').value);
+  const q = Number($('nQty').value) || 0;
+  $('nTotal').textContent = p && q > 0 ? `應收 ${money(p.price * q)}（含運）` : '';
+}
+
+async function submitNewOrder(ev) {
+  ev.preventDefault();
+  const form = $('newOrderForm');
+  if (!form.reportValidity()) return;
+  if (!getSync().token) { notice($('newNotice'), 'err', '請先到「設定」分頁完成同步設定。'); return; }
+  const order = {
+    name: $('nName').value.trim(), phone: $('nPhone').value.trim(), address: $('nAddress').value.trim(),
+    product: $('nProduct').value, quantity: String(Number($('nQty').value)), notes: $('nNotes').value.trim(),
+    nonce: form.dataset.nonce ||= uuid()
+  };
+  $('newSubmit').disabled = true; notice($('newNotice'), 'warn', '寫入中…');
+  try {
+    const r = await api({ action: 'addOrder', order });
+    notice($('newNotice'), 'ok', `已寫入試算表，訂單編號 ${r.id}`);
+    form.reset(); delete form.dataset.nonce; $('nQty').value = 1; $('rawMessage').value = ''; updateNewTotal();
+    await sync();
+  } catch (e) {
+    notice($('newNotice'), 'err', '寫入失敗：' + e.message + '（可直接再按一次，不會重複建單）');
+  } finally { $('newSubmit').disabled = false; }
+}
+
+/* ===== 匯出 ===== */
+function download(content, type, filename) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function csvCell(v) { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replaceAll('"', '""') + '"'; }
+function exportCSV() {
+  const scope = $('csvScope').value;
+  const data = sorted().filter(o => scope === 'all' || OPEN_STATUSES.includes(o.status));
+  if (!data.length) { toast('沒有可匯出的訂單'); return; }
+  const head = ['訂單編號', '來源', '訂購日期', '姓名', '電話', '地址', '訂購內容', '應收金額', '訂單狀態', '付款狀態', '物流單號', '備註'];
+  const rows = data.map(o => [o.id, o.source === 'sheet' ? '試算表' : '本機', fmtDate(o.createdAt), o.customerName, o.phone, o.address,
+    (o.items || []).map(i => `${i.name}×${i.quantity}${i.unit || '箱'}`).join('；'), orderTotal(o), STATUS[o.status]?.label, o.paymentStatus || o.payment || '', o.trackingNo || '', o.notes || '']);
+  download('﻿' + [head, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv;charset=utf-8', `芒果訂單_${scope === 'all' ? '全部' : '待出貨'}_${today()}.csv`);
+  toast(`已匯出 ${data.length} 筆`);
+}
+function exportJSON() {
+  const local = orders.filter(o => o.source !== 'sheet');
+  download(JSON.stringify({ app: '枋寮蔡爸爸訂單管理中心', version: 2, exportedAt: new Date().toISOString(), orders: local }, null, 2), 'application/json', `芒果本機舊訂單備份_${today()}.json`);
+  toast(`已備份 ${local.length} 筆本機舊訂單`);
+}
+function importJSON(ev) {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  file.text().then(text => {
+    const parsed = JSON.parse(text);
+    const incoming = (Array.isArray(parsed) ? parsed : parsed.orders || []).filter(o => o.id && o.source !== 'sheet').map(normalizeLocal);
+    if (!incoming.length) throw new Error('備份裡沒有本機訂單');
+    const ids = new Set(orders.map(o => o.id));
+    const added = incoming.filter(o => !ids.has(o.id));
+    orders.push(...added); persist(); render();
+    toast(`已匯入 ${added.length} 筆（略過 ${incoming.length - added.length} 筆重複）`);
+  }).catch(e => alert('匯入失敗：' + e.message)).finally(() => { ev.target.value = ''; });
+}
+
+/* ===== 事件 ===== */
+document.addEventListener('DOMContentLoaded', () => {
+  $('customer-form-link').href = ORDER_FORM_URL;
+  $('nProduct').innerHTML = PRODUCTS.map(p => `<option value="${p.key}">${esc(p.name)}　${money(p.price)}（含運）</option>`).join('');
+  orders = loadLocal();
+
+  document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+  $('syncButton').addEventListener('click', sync);
+  $('search').addEventListener('input', renderOrders);
+  $('filters').addEventListener('click', e => { const b = e.target.closest('[data-filter]'); if (b) { filter = b.dataset.filter; renderOrders(); } });
+  $('orderList').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const id = b.closest('[data-id]').dataset.id;
+    if (b.dataset.act === 'edit') return openEdit(id);
+    b.disabled = true;
+    try { await updateOrder(id, { status: b.dataset.next }); toast(`${id} → ${STATUS[b.dataset.next].label}`); }
+    catch (err) { toast('更新失敗：' + err.message); b.disabled = false; }
+  });
+
+  $('eCancel').addEventListener('click', () => $('editDialog').close());
+  $('editForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fields = { status: $('eStatus').value, paymentStatus: $('ePayment').value, trackingNo: $('eTracking').value.trim(), followUpNotes: $('eFollow').value.trim() };
+    $('eSave').disabled = true;
+    try { await updateOrder(editingId, fields); $('editDialog').close(); toast('已儲存'); }
+    catch (err) { notice($('editNotice'), 'err', '儲存失敗：' + err.message); }
+    finally { $('eSave').disabled = false; }
+  });
+  $('eDelete').addEventListener('click', () => {
+    const o = orders.find(x => x.id === editingId);
+    if (!o || o.source === 'sheet') return;
+    if (!confirm(`確定刪除本機舊訂單 ${o.id}（${o.customerName}）？建議先到「統計匯出」備份。`)) return;
+    orders = orders.filter(x => x.id !== editingId); persist(); render(); $('editDialog').close(); toast('已刪除本機紀錄');
+  });
+
+  $('parseButton').addEventListener('click', () => {
+    const raw = $('rawMessage').value.trim();
+    if (!raw) { notice($('parseNotice'), 'err', '請先貼上客戶訊息。'); return; }
+    const r = parseMessage(raw);
+    if (r.name) $('nName').value = r.name;
+    if (r.phone) $('nPhone').value = r.phone;
+    if (r.address) $('nAddress').value = r.address;
+    if (r.product) $('nProduct').value = r.product;
+    if (r.quantity) $('nQty').value = r.quantity;
+    if (r.notes) $('nNotes').value = r.notes;
+    updateNewTotal();
+    const missing = [!r.name && '姓名', !r.phone && '電話', !r.address && '地址', !r.product && '規格'].filter(Boolean);
+    notice($('parseNotice'), missing.length ? 'warn' : 'ok', missing.length ? `已帶入部分欄位，請手動確認：${missing.join('、')}` : '已帶入，請確認內容後寫入試算表。');
+  });
+  $('nProduct').addEventListener('change', updateNewTotal);
+  $('nQty').addEventListener('input', updateNewTotal);
+  $('newOrderForm').addEventListener('submit', submitNewOrder);
+  // 表單內容一改，就換新的 nonce（同內容重送才視為同一筆）
+  $('newOrderForm').addEventListener('input', () => { delete $('newOrderForm').dataset.nonce; });
+
+  $('settingsForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    setSync({ url: $('syncUrl').value.trim(), token: $('syncToken').value.trim() });
+    notice($('settingsNotice'), 'warn', '測試連線中…');
+    const ok = await sync();
+    notice($('settingsNotice'), ok ? 'ok' : 'err', ok ? '連線成功，已同步訂單。' : $('syncStatus').textContent);
+  });
+
+  $('csvButton').addEventListener('click', exportCSV);
+  $('jsonButton').addEventListener('click', exportJSON);
+  $('jsonImport').addEventListener('change', importJSON);
+
+  updateNewTotal();
+  render();
+  if (getSync().token) sync(); else $('syncStatus').textContent = '尚未設定同步：請到「設定」分頁填入同步密碼。';
+});
+</script>
+</body>
+</html>

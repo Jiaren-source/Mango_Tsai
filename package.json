@@ -1,0 +1,10 @@
+{
+  "name": "mango-tsai",
+  "private": true,
+  "description": "枋寮蔡爸爸｜愛文芒果訂購網站（GitHub Pages ＋ Google Apps Script）",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node tests/e2e.js",
+    "test:all": "npm test && npm run test:e2e"
+  }
+}
