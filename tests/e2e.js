@@ -107,6 +107,10 @@ const server = http.createServer((req, res) => {
     const row = sheet.data.find(r => r[0] === customerId);
     assert.ok(row, '試算表沒有這筆');
     assert.equal(row[13], 1200);
+    const home = page.locator('#success a#home');
+    assert.equal(await home.getAttribute('href'), 'https://jiaren-source.github.io/Mango_Tsai/');
+    assert.equal(await home.getAttribute('target'), '_top');
+    assert.ok(await home.isVisible(), '成功畫面沒有回首頁按鈕');
     await page.screenshot({ path: path.join(SHOTS, '2-form-success.png'), fullPage: true });
     await ctx.close();
   });
