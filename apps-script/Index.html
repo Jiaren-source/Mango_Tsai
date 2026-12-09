@@ -25,11 +25,11 @@ textarea{min-height:92px;resize:vertical}
 .consent{display:flex;align-items:flex-start;gap:10px;font-weight:600;line-height:1.55}
 .consent input{width:18px;height:18px;margin-top:4px;flex:none;accent-color:#146338}
 .actions{margin-top:20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-button{border:0;border-radius:11px;cursor:pointer;background:#135a34;color:#fff;font:inherit;font-weight:800;padding:13px 24px;min-height:48px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:0;border-radius:11px;cursor:pointer;background:#135a34;color:#fff;font:inherit;font-weight:800;padding:13px 24px;min-height:48px}
 button:disabled{opacity:.6;cursor:wait}.error{color:#922f25;line-height:1.55;margin:8px 0}.error:empty{display:none}
 #receipt{font-family:ui-monospace,monospace;font-size:clamp(16px,3.3vw,24px);font-weight:800;overflow-wrap:anywhere}
 #success{margin-top:10px}.trap{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
-[hidden]{display:none!important}@media(max-width:590px){.grid{grid-template-columns:minmax(0,1fr)} .actions button{width:100%}}
+[hidden]{display:none!important}@media(max-width:590px){.grid{grid-template-columns:minmax(0,1fr)} .actions button,.actions .btn{width:100%}}
 </style>
 </head>
 <body><main>
@@ -55,6 +55,7 @@ button:disabled{opacity:.6;cursor:wait}.error{color:#922f25;line-height:1.55;mar
   <h2>已收到你的訂購資料</h2>
   <p>訂單編號：<span id="receipt"></span></p>
   <p>請保留編號，聯繫店家確認付款或出貨時可提供。是否可供貨及配送以店家回覆為準。</p>
+  <div class="actions"><a class="btn" id="home" href="https://jiaren-source.github.io/Mango_Tsai/" target="_top">回訂購首頁</a></div>
 </section>
 </main><script>
 (() => {
