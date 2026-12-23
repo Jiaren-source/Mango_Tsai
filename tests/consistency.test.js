@@ -37,3 +37,16 @@ test('狀態名稱：Code.gs、shared.js、試算表下拉選單一致', () => {
   assert.deepEqual(Object.values(shared.STATUS).map(v => v.sheet), sheetStatuses);
   assert.deepEqual(shared.PAYMENTS, SHEET_VALIDATION[10]);
 });
+
+test('桌面 App：設定檔的啟動頁與圖示檔都存在', () => {
+  const exists = f => assert.ok(fs.existsSync(path.join(__dirname, '..', f)), f);
+  for (const page of ['admin', 'simple']) {
+    const m = JSON.parse(read(`${page}.webmanifest`));
+    assert.equal(m.start_url, `./${page}.html`);
+    m.icons.forEach(i => exists(i.src));
+    const html = read(`${page}.html`);
+    assert.ok(html.includes(`href="./${page}.webmanifest"`));
+    exists(html.match(/apple-touch-icon" href="([^"]+)"/)[1]);
+  }
+  exists(read('index.html').match(/apple-touch-icon" href="([^"]+)"/)[1]);
+});

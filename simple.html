@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#176540">
 <title>芒果訂單｜大字簡易頁</title>
+<link rel="manifest" href="./simple.webmanifest">
+<link rel="icon" type="image/png" href="./icons/simple-192.png">
+<link rel="apple-touch-icon" href="./icons/simple-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="芒果大字版">
 <style>
 :root{color-scheme:light;--ink:#12301f;--muted:#48604f;--green:#176540;--line:#cbdcc6;--bg:#f7fbf2;--red:#a3372b;--gold:#fff0c0}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -44,6 +49,11 @@ nav button{margin:0;padding:.2rem;font-size:1.1rem;min-height:70px;line-height:1
       <label for="token">同步密碼</label><input id="token" type="password" autocomplete="off" required>
       <button type="submit">開始使用</button>
     </form>
+    <div class="card" id="installCard">
+      <h2 style="margin-top:0">想放到 iPhone 桌面？</h2>
+      <p>請先加入桌面，再從桌面圖示打開填密碼，就只要填一次。</p>
+      <ol style="margin:0;padding-left:1.6rem"><li>用 iPhone 的 Safari 開啟這一頁</li><li>點「分享」（方框加向上箭頭；看不到就先點「⋯」）</li><li>往下找到「加入主畫面」，開啟「打開為網頁 App」，再點「加入」</li><li>回桌面點芒果圖示，在裡面填一次同步密碼</li></ol>
+    </div>
   </section>
 
   <section id="v-ship" hidden><h1>要寄的芒果</h1><div id="shipList"></div></section>
@@ -210,6 +220,7 @@ $('newForm').addEventListener('submit', async e => {
   finally { $('save').disabled = false; }
 });
 
+$('installCard').hidden = isHomeApp();
 start();
 </script>
 </body>

@@ -1,0 +1,24 @@
+{
+  "id": "./simple.html",
+  "name": "蔡爸爸芒果大字簡易頁",
+  "short_name": "芒果大字版",
+  "description": "要寄的、幫朋友下單、收錢",
+  "lang": "zh-Hant",
+  "start_url": "./simple.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7fbf2",
+  "theme_color": "#176540",
+  "icons": [
+    {
+      "src": "./icons/simple-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/simple-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
