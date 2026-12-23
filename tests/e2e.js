@@ -358,6 +358,32 @@ const server = http.createServer((req, res) => {
     await m.ctx.close();
   });
 
+  await step('iPhone 桌面 App：第一次開直接到填密碼，填完可同步；瀏覽器裡則顯示加入步驟', async () => {
+    const m = await newPage({ width: 390, height: 844 });
+    await m.page.goto(base + '/simple.html');
+    assert.ok(await m.page.isVisible('#installCard'));
+    await m.page.screenshot({ path: path.join(SHOTS, '13-simple-install.png'), fullPage: true });
+    await m.page.goto(base + '/admin.html');
+    assert.equal(await m.page.isVisible('#view-settings'), false);
+    await m.page.click('nav.tabs button[data-view=settings]');
+    assert.ok(await m.page.isVisible('#installCard'));
+    await m.page.locator('#installCard').screenshot({ path: path.join(SHOTS, '14-admin-install.png') });
+    await m.ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    await m.page.goto(base + '/admin.html');
+    assert.equal(await m.page.isVisible('#installCard'), false);
+    assert.ok(await m.page.isVisible('#syncToken'));
+    await m.page.screenshot({ path: path.join(SHOTS, '15-admin-app-first.png') });
+    await m.page.fill('#syncToken', TOKEN);
+    await m.page.click('#settingsForm button[type=submit]');
+    await m.page.waitForSelector('#settingsNotice.ok');
+    await m.page.goto(base + '/admin.html');
+    await m.page.waitForFunction(() => document.getElementById('syncStatus').textContent.startsWith('已同步'));
+    assert.ok(await m.page.isVisible('#view-orders'));
+    await m.page.goto(base + '/simple.html');
+    assert.ok(await m.page.isVisible('#v-ship'));
+    await m.ctx.close();
+  });
+
   await step('全程沒有 JavaScript 錯誤', async () => { assert.deepEqual(errors, []); });
 
   await browser.close();

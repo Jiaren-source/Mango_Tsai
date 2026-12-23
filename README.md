@@ -18,6 +18,7 @@ GitHub Pages（靜態網頁）＋ Google Apps Script（後端）＋ 私人 Googl
 | `simple.html` | 大字簡易頁（爸爸用）：要寄的、幫朋友下單、收錢 |
 | `shared.js` | `admin.html` 與 `simple.html` 共用：品項、歸屬、同步、排隊與排貨建議 |
 | `historical-orders.html` | 舊網址，自動轉到 `admin.html`（本機舊訂單與同步設定沿用） |
+| `admin.webmanifest`、`simple.webmanifest`、`icons/` | 放到手機桌面時的 App 名稱與圖示 |
 | `apps-script/Code.gs` | Apps Script 後端（**唯一正本**） |
 | `apps-script/Index.html` | Apps Script 客戶訂購表單（**唯一正本**） |
 | `apps-script/appsscript.json` | Apps Script 專案設定（時區 Asia/Taipei、網頁應用程式權限） |
@@ -127,6 +128,14 @@ GitHub repo →「Actions」→「部署 Apps Script」→「Run workflow」。�
 大字簡易頁 `simple.html`：第一次打開選「誰在用」並填同步密碼，之後直接用；按錯可在 10 秒內按「按錯了」復原。
 
 同步密碼只存在該裝置的瀏覽器，不會上傳到 GitHub。
+
+## 放到 iPhone 桌面
+
+1. 用 Safari 開啟要放的頁面：`admin.html`（圖示「芒果管理」）或 `simple.html`（圖示「芒果大字版」）。
+2. 「分享」→「加入主畫面」→ 開啟「打開為網頁 App」→「加入」。
+3. 從桌面圖示打開，填一次同步密碼。桌面 App 與 Safari 的設定分開存放，在 Safari 填過也要再填一次。
+
+網站更新後，桌面 App 重新打開就是新版，不必重新加入；只有換圖示或名稱時才需要移除後重加。
 
 ## 測試
 

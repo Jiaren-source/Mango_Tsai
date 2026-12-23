@@ -61,6 +61,8 @@ function sheetDateISO(text) {
 }
 
 /* ===== 同步設定與 API ===== */
+// 是否從手機主畫面的圖示開啟（網頁 App），而不是在瀏覽器裡
+function isHomeApp() { return typeof window !== 'undefined' && (window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches); }
 function getSync() { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; } }
 function setSync(patch) { localStorage.setItem(SYNC_KEY, JSON.stringify({ ...getSync(), ...patch })); }
 

@@ -1,0 +1,24 @@
+{
+  "id": "./admin.html",
+  "name": "蔡爸爸芒果訂單管理中心",
+  "short_name": "芒果管理",
+  "description": "排貨、收款、代客下單",
+  "lang": "zh-Hant",
+  "start_url": "./admin.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7fbf2",
+  "theme_color": "#176540",
+  "icons": [
+    {
+      "src": "./icons/admin-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/admin-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

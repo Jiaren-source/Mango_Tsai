@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#176540">
 <title>枋寮蔡爸爸愛文芒果｜訂單管理中心</title>
+<link rel="manifest" href="./admin.webmanifest">
+<link rel="icon" type="image/png" href="./icons/admin-192.png">
+<link rel="apple-touch-icon" href="./icons/admin-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="芒果管理">
 <style>
 :root{color-scheme:light;--ink:#163e2c;--muted:#4d6a5b;--green:#176540;--green-d:#0f4f31;--lime:#e7f2d9;--gold:#fff0c0;--line:#d6e3d2;--bg:#f7fbf2;--red:#a3372b;--blue:#1d5fa8;--orange:#a75a00}
 *{box-sizing:border-box}
@@ -218,6 +223,11 @@ pre.line{white-space:pre-wrap;font:inherit;background:#f4f8ef;border:1px solid v
       <h2>專屬訂購連結</h2>
       <p class="muted small" style="margin-top:0">各自把自己的連結傳給朋友，訂單就會自動記是誰的客人。</p>
       <div id="ownerLinks"></div>
+    </div>
+    <div class="card" id="installCard" style="margin-top:1rem">
+      <h2>放到 iPhone 桌面</h2>
+      <ol style="margin:0;padding-left:1.4rem"><li>用 iPhone 的 Safari 開啟這一頁</li><li>點「分享」（方框加向上箭頭；看不到就先點「⋯」）</li><li>往下找到「加入主畫面」，開啟「打開為網頁 App」，再點「加入」</li><li>回桌面點芒果圖示，在裡面填一次同步密碼</li></ol>
+      <p class="muted small" style="margin-bottom:0">桌面 App 和 Safari 的設定是分開存的，所以密碼要在 App 裡再填一次，之後就不用了。給爸爸用的請先開「<a href="./simple.html">大字簡易頁</a>」再加入。</p>
     </div>
     <h2 id="h-settings" style="margin-top:1.4rem">試算表同步設定</h2>
     <form id="settingsForm" class="card">
@@ -644,7 +654,14 @@ async function submitNewOrder(ev) {
 }
 
 /* ===== 匯出 ===== */
-function download(content, type, filename) {
+async function download(content, type, filename) {
+  // iPhone 桌面 App 沒有下載列，改開分享選單，可存到「檔案」或傳 LINE
+  if (isHomeApp() && navigator.canShare) {
+    const file = new File([content], filename, { type });
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+  }
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -818,6 +835,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   updateNewTotal();
   render();
+  $('installCard').hidden = isHomeApp();
+  // 從桌面圖示第一次打開時還沒有密碼，直接帶到填密碼的地方
+  if (isHomeApp() && !getSync().token) { showView('settings'); $('settingsForm').scrollIntoView({ block: 'center' }); }
   if (getSync().token) sync(); else $('syncStatus').textContent = '尚未設定同步：請到「設定」分頁填入同步密碼。';
 });
 </script>
