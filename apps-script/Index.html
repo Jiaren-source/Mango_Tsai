@@ -33,16 +33,19 @@ button:disabled{opacity:.6;cursor:wait}.error{color:#922f25;line-height:1.55;mar
 </style>
 </head>
 <body><main>
-<header><p class="brand">🥭 枋寮蔡爸爸愛文芒果</p><h1>愛文芒果訂購</h1><p class="lead">請填寫收件及訂購資料。5斤裝每箱 NT$600、10斤裝每箱 NT$1,100，價格均已含運費。收到後，蔡爸爸會依你留下的電話聯繫，確認訂單及配送。這裡不收款。</p></header>
+<header><p class="brand">🥭 枋寮蔡爸爸愛文芒果</p><h1>愛文芒果訂購</h1><p class="lead">每箱 10 斤裝，可選每箱顆數，價格均已含運費。芒果等自然熟成才採收，我們會依訂購順序出貨，出貨後才收款。</p></header>
 <form id="order-form">
   <div class="grid">
     <div><label for="name">收件人姓名（必填）</label><input id="name" name="name" autocomplete="name" required minlength="2" maxlength="45"></div>
     <div><label for="phone">聯絡電話（必填）</label><input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" required placeholder="手機，或包含區碼的市話"></div>
     <div class="wide"><label for="address">收件地址（必填）</label><input id="address" name="address" autocomplete="street-address" required minlength="8" maxlength="180" placeholder="縣市、區或鄉鎮、路段及門牌"></div>
-    <div><label for="product">訂購產品形式（必填）</label><select id="product" name="product" required><option value="">請選擇規格</option><? Object.keys(catalog).forEach(function(k){ ?><option value="<?= k ?>"><?= catalog[k] ?></option><? }); ?></select><p class="small price-note">※ 價格均已含運費</p></div>
+    <div><label for="product">每箱顆數（10斤裝，必填）</label><select id="product" name="product" required><option value="">請選擇顆數</option><? Object.keys(catalog).forEach(function(k){ ?><option value="<?= k ?>"><?= catalog[k] ?></option><? }); ?></select><p class="small price-note"><?= priced ? '※ 價格均已含運費' : '※ 價格均含運費；尚未公布的，公布後會先和你確認' ?></p></div>
     <div><label for="quantity">數量（箱，必填）</label><input id="quantity" name="quantity" type="number" inputmode="numeric" min="1" max="99" step="1" required placeholder="1"></div>
-    <div class="wide"><label for="notes">備註（選填）</label><textarea id="notes" name="notes" maxlength="400" placeholder="例如：希望送達時間、管理室代收"></textarea><p class="small">訂購日期由系統在送出後依收件時間記錄。</p></div>
+    <div><label for="wish">希望到貨時間</label><select id="wish" name="wish"><option value="不指定">不指定（最快排到）</option><option value="平日">平日（週一至週五）</option><option value="假日">假日（週六、週日）</option></select></div>
+    <div><label for="deadline">最晚哪天要到（選填）</label><input id="deadline" name="deadline" type="date"><p class="small">送禮等有期限時再填。產量看天候，店家會和你確認是否趕得上。</p></div>
+    <div class="wide"><label for="notes">備註（選填）</label><textarea id="notes" name="notes" maxlength="400" placeholder="例如：管理室代收、早上送達"></textarea></div>
   </div>
+  <input type="hidden" id="owner" name="owner" value="<?= owner ?>">
   <div class="trap" aria-hidden="true"><label for="website">請保持空白</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
   <section class="privacy" aria-label="資料使用">
     <label class="consent"><input id="consent" name="consent" type="checkbox" required><span>我同意枋寮蔡爸爸使用我填寫的資料聯繫確認訂單、配送及售後處理。</span></label>
@@ -54,7 +57,7 @@ button:disabled{opacity:.6;cursor:wait}.error{color:#922f25;line-height:1.55;mar
 <section class="success" id="success" tabindex="-1" hidden>
   <h2>已收到你的訂購資料</h2>
   <p>訂單編號：<span id="receipt"></span></p>
-  <p>請保留編號，聯繫店家確認付款或出貨時可提供。是否可供貨及配送以店家回覆為準。</p>
+  <p>已幫你排入順位，芒果熟成後會依序出貨，出貨前不用先付款。請保留編號，聯繫店家時可提供。</p>
   <div class="actions"><a class="btn" id="home" href="https://jiaren-source.github.io/Mango_Tsai/" target="_top">回訂購首頁</a></div>
 </section>
 </main><script>
@@ -65,6 +68,10 @@ button:disabled{opacity:.6;cursor:wait}.error{color:#922f25;line-height:1.55;mar
   const progress = document.getElementById('progress');
   const success = document.getElementById('success');
   let request = '';
+  document.getElementById('deadline').min = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
+  // 回首頁時保留專屬連結，下一筆訂單才會記到同一個人
+  const owner = document.getElementById('owner').value;
+  if (owner) document.getElementById('home').href += '?from=' + encodeURIComponent(owner);
   let sending = false;
   function createNonce() {
     if (crypto.randomUUID) return crypto.randomUUID();

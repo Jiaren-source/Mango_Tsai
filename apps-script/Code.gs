@@ -7,6 +7,7 @@
  * 指令碼屬性（專案設定 → 指令碼屬性）：
  *   ORDER_SHEET_ID    私人訂單試算表 ID（公開 repo 不放 ID）
  *   ORDERS_API_TOKEN  訂單管理中心（admin.html）用的同步密碼，自訂長字串
+ *   MANGO_PRICES      各年度價格，由訂單管理中心「設定」頁寫入，不需手動填
  *   NOTIFY_EMAIL      （選填）新訂單通知信收件人，多人用逗號分隔；未設定則寄給擁有者
  *
  * 新訂單通知信：第一次使用或寄不出信時，在編輯器上方選 testOrderEmail →「執行」，
@@ -20,21 +21,35 @@
  *   2. google.script.run.submitOrder(data) 客戶送出訂單（只回傳訂單編號）
  *   3. POST /exec  {action, token, ...}    訂單管理中心 API（需 ORDERS_API_TOKEN）
  *        action=orders                      讀取全部訂單
- *        action=addOrder   order={...}      代客新增訂單（電話／LINE 訂單）
- *        action=updateOrder id, fields={…}  更新訂單狀態／付款／物流
+ *        action=addOrder     order={...}               代客新增訂單（電話／LINE 訂單）
+ *        action=updateOrder  id, fields={…}            更新一筆訂單
+ *        action=updateOrders ids=[…], fields={…}       一次更新多筆（例如整批標記已出貨）
+ *        action=planShipment planDate, nonce, items=[{id, kind, qty}]  確認出貨名單（可分批）
+ *        action=setPrices    prices={k12: 1200, …}, recalc             設定當年度價格
  *   4. GET  /exec?action=orders|setStatus&token=…  舊版相容（建議改用 POST）
  */
 
-/* ========== 基本設定（品項與價格只改這裡，並同步改 index.html、admin.html） ========== */
+/* ========== 基本設定（品項、歸屬與狀態名稱需與 shared.js 一致，tests 會檢查） ========== */
 const MANGO_TAB = '訂單明細';
 const MANGO_HEADERS = ['訂單編號','訂購日期','姓名','電話','地址','訂購產品形式','數量','備註','訂單狀態','付款狀態','出貨日期','物流單號','追蹤備註'];
 const MANGO_AMOUNT_HEADER = '應收金額';
+// 排隊與出貨用的欄位；試算表沒有時，第一次寫入會自動加在最右邊
+const EXTRA_HEADERS = ['訂單歸屬', '希望到貨', '指定日期前到', '預定出貨日', '出貨規格'];
 
-// key：表單代碼；name：試算表記錄的品名（訂單管理中心靠此名稱對應，請勿更改）；price：每箱含運價
+// 只賣 10 斤裝，依每箱顆數分規格。name 會寫進試算表，請勿更改。
+// 價格每年不同，不寫在程式裡：由訂單管理中心「設定」頁填寫。
 const MANGO_PRODUCTS = Object.freeze({
-  '5jin':  Object.freeze({ name: '愛文芒果｜5斤裝',  price: 600,  label: '愛文芒果｜5斤裝　NT$600（含運）' }),
-  '10jin': Object.freeze({ name: '愛文芒果｜10斤裝', price: 1100, label: '愛文芒果｜10斤裝　NT$1,100（含運）' })
+  k12: Object.freeze({ name: '愛文芒果｜10斤裝 12顆',     label: '10斤裝｜12顆' }),
+  k15: Object.freeze({ name: '愛文芒果｜10斤裝 15顆',     label: '10斤裝｜15顆' }),
+  k18: Object.freeze({ name: '愛文芒果｜10斤裝 18顆',     label: '10斤裝｜18顆' }),
+  k20: Object.freeze({ name: '愛文芒果｜10斤裝 20~24顆',  label: '10斤裝｜20~24顆' }),
+  any: Object.freeze({ name: '愛文芒果｜10斤裝 顆數都可以', label: '10斤裝｜顆數都可以，有貨先出' })
 });
+const ANY_KIND = 'any'; // 顆數不拘：出貨時才決定實際規格與金額
+
+// 專屬連結 ?from=dad 的代碼 → 試算表「訂單歸屬」
+const OWNERS = Object.freeze({ dad: '爸爸', mom: '媽媽', jiaren: 'Jiaren' });
+const WISHES = ['不指定', '平日', '假日'];
 
 // 必須與試算表「訂單狀態」「付款狀態」欄的下拉選單（資料驗證）完全一致
 const ORDER_STATUSES = ['待確認', '已確認／待出貨', '已出貨', '已送達', '已取消'];
@@ -48,16 +63,26 @@ const ORDERS_COLUMN_MAP = {
   '訂單編號': 'id', '訂購日期': 'orderDate', '姓名': 'name', '電話': 'phone', '地址': 'address',
   '訂購產品形式': 'product', '數量': 'quantity', '備註': 'notes', '訂單狀態': 'status',
   '付款狀態': 'paymentStatus', '出貨日期': 'shipDate', '物流單號': 'trackingNo', '追蹤備註': 'followUpNotes',
-  '應收金額': 'amount', '收款日期': 'paidDate', '下次追蹤日期': 'nextFollowUp'
+  '應收金額': 'amount', '收款日期': 'paidDate', '下次追蹤日期': 'nextFollowUp',
+  '訂單歸屬': 'owner', '希望到貨': 'wish', '指定日期前到': 'deadline', '預定出貨日': 'planDate', '出貨規格': 'shipKind'
 };
 // updateOrder 可修改的欄位 → 試算表欄名
-const EDITABLE_FIELDS = { status: '訂單狀態', paymentStatus: '付款狀態', trackingNo: '物流單號', followUpNotes: '追蹤備註' };
+const EDITABLE_FIELDS = {
+  status: '訂單狀態', paymentStatus: '付款狀態', trackingNo: '物流單號', followUpNotes: '追蹤備註', amount: '應收金額',
+  owner: '訂單歸屬', wish: '希望到貨', deadline: '指定日期前到', planDate: '預定出貨日', shipKind: '出貨規格'
+};
+const OPEN_STATUSES = ['待確認', CONFIRMED_STATUS];
+const UNPAID_STATUSES = ['未付款', '貨到付款'];
 
 /* ========== 入口 ========== */
 function doGet(e) {
   if (e && e.parameter && e.parameter.action) return handleLegacyGet_(e.parameter);
   const page = HtmlService.createTemplateFromFile('Index');
-  page.catalog = formLabels_();
+  const prices = currentPrices_();
+  page.catalog = formLabels_(prices);
+  page.priced = realKinds_().every(k => prices[k]);
+  const from = String((e && e.parameter && e.parameter.from) || '');
+  page.owner = Object.prototype.hasOwnProperty.call(OWNERS, from) ? from : '';
   return page.evaluate().setTitle('枋寮蔡爸爸｜愛文芒果訂購')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -72,10 +97,94 @@ function doPost(e) {
   return json_(handleApi_(body));
 }
 
-function formLabels_() {
+function formLabels_(prices) {
   const labels = {};
-  Object.keys(MANGO_PRODUCTS).forEach(k => { labels[k] = MANGO_PRODUCTS[k].label; });
+  Object.keys(MANGO_PRODUCTS).forEach(k => {
+    const suffix = k === ANY_KIND ? '（依實際出貨規格計價）'
+      : prices[k] ? '　NT$' + prices[k].toLocaleString('en-US') + '（含運）' : '　價格待公布';
+    labels[k] = MANGO_PRODUCTS[k].label + suffix;
+  });
   return labels;
+}
+
+/* ========== 當年度價格 ========== */
+function realKinds_() {
+  return Object.keys(MANGO_PRODUCTS).filter(k => k !== ANY_KIND);
+}
+
+// 產季 5~7 月；9 月起的訂單算下一年度，避免沿用去年的價格
+function seasonOf_(ymd) {
+  const m = String(ymd).match(/(\d{4})[\/-](\d{1,2})/);
+  if (!m) return '';
+  return String(Number(m[1]) + (Number(m[2]) >= 9 ? 1 : 0));
+}
+
+function today_() {
+  return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy/MM/dd');
+}
+
+function allPrices_() {
+  try {
+    return JSON.parse(PropertiesService.getScriptProperties().getProperty('MANGO_PRICES') || '{}') || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function currentPrices_() {
+  return allPrices_()[seasonOf_(today_())] || {};
+}
+
+function setPrices_(input, recalc) {
+  if (!input || typeof input !== 'object') return { ok: false, error: '沒有價格資料' };
+  const prices = {};
+  for (const k of realKinds_()) {
+    const v = input[k];
+    if (v === '' || v === null || v === undefined) continue;
+    if (!/^[1-9]\d{0,4}$/.test(String(v))) return { ok: false, error: MANGO_PRODUCTS[k].label + ' 的價格請填 1 至 99999 的整數' };
+    prices[k] = Number(v);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const season = seasonOf_(today_());
+    const all = allPrices_();
+    all[season] = prices;
+    PropertiesService.getScriptProperties().setProperty('MANGO_PRICES', JSON.stringify(all));
+    // 補算本年度訂單的應收金額；已有金額的只在 recalc 時更新，且不動已付款的
+    const t = openTable_();
+    let updated = 0;
+    for (let r = 1; r < t.values.length; r++) {
+      const row = t.values[r];
+      const status = row[t.col('訂單狀態')];
+      if (!row[t.col('訂單編號')] || seasonOf_(row[t.col('訂購日期')]) !== season || ORDER_STATUSES.indexOf(status) < 0 || status === '已取消') continue;
+      const current = row[t.col(MANGO_AMOUNT_HEADER)];
+      if (current && !(recalc === true && UNPAID_STATUSES.indexOf(row[t.col('付款狀態')]) >= 0)) continue;
+      const amount = autoAmount_(kindOfRow_(t, row), Number(row[t.col('數量')]), season, all);
+      if (amount === '' || String(amount) === current.replace(/[^\d.]/g, '')) continue;
+      t.sheet.getRange(r + 1, t.col(MANGO_AMOUNT_HEADER) + 1).setValue(amount);
+      updated++;
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, season: season, products: productList_(), updated: updated };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 查不到價格（未公布，或顆數不拘還沒決定）時回傳空白
+function autoAmount_(kind, qty, season, all) {
+  const price = ((all || allPrices_())[season] || {})[kind];
+  return price ? price * qty : '';
+}
+
+function kindByName_(name) {
+  return Object.keys(MANGO_PRODUCTS).find(k => MANGO_PRODUCTS[k].name === name) || '';
+}
+
+// 實際出貨規格優先，沒有就用訂購規格
+function kindOfRow_(t, row) {
+  return kindByName_(row[t.col('出貨規格')]) || kindByName_(row[t.col('訂購產品形式')]);
 }
 
 /* ========== 客戶送單 ========== */
@@ -129,7 +238,7 @@ function handleApi_(body) {
     if (!body || body.token !== token) return { ok: false, error: '同步密碼錯誤' };
     switch (body.action) {
       case 'orders':
-        return { ok: true, orders: readOrders_(), products: productList_() };
+        return { ok: true, orders: readOrders_(), products: productList_(), season: seasonOf_(today_()), owners: OWNERS };
       case 'addOrder': {
         const order = validateOrder_(body.order, { requireConsent: false });
         const result = appendOrder_(order, { rateLimit: false, status: CONFIRMED_STATUS });
@@ -137,7 +246,13 @@ function handleApi_(body) {
         return { ok: true, id: result.id, created: result.created };
       }
       case 'updateOrder':
-        return updateOrder_(body.id, body.fields);
+        return body.id ? updateOrders_([body.id], body.fields) : { ok: false, error: '缺少訂單編號' };
+      case 'updateOrders':
+        return updateOrders_(body.ids, body.fields);
+      case 'planShipment':
+        return planShipment_(body);
+      case 'setPrices':
+        return setPrices_(body.prices, body.recalc);
       default:
         return { ok: false, error: '未知的 action' };
     }
@@ -156,7 +271,8 @@ function handleLegacyGet_(p) {
 }
 
 function productList_() {
-  return Object.keys(MANGO_PRODUCTS).map(k => ({ key: k, name: MANGO_PRODUCTS[k].name, price: MANGO_PRODUCTS[k].price }));
+  const prices = currentPrices_();
+  return Object.keys(MANGO_PRODUCTS).map(k => ({ key: k, name: MANGO_PRODUCTS[k].name, price: prices[k] || null }));
 }
 
 /* ========== 試算表存取 ========== */
@@ -172,17 +288,43 @@ function getOrdersSheet_() {
   return sheet;
 }
 
+// 讀整張表；缺少排隊用欄位時自動補在最右邊。需在持有 lock 時呼叫。
+function openTable_() {
+  const sheet = getOrdersSheet_();
+  let values = sheet.getDataRange().getDisplayValues();
+  let headers = values[0].map(h => String(h).trim());
+  if (headers.indexOf('訂單編號') < 0 || headers.indexOf('訂單狀態') < 0) throw new Error('試算表缺少必要欄位，請確認第 1 列標題。');
+  const missing = [MANGO_AMOUNT_HEADER].concat(EXTRA_HEADERS).filter(h => headers.indexOf(h) < 0);
+  if (missing.length) {
+    let width = headers.length;
+    while (width > 0 && !headers[width - 1]) width--;
+    const need = width + missing.length - sheet.getMaxColumns();
+    if (need > 0) sheet.insertColumnsAfter(sheet.getMaxColumns(), need);
+    sheet.getRange(1, width + 1, 1, missing.length).setValues([missing]);
+    values = sheet.getDataRange().getDisplayValues();
+    headers = values[0].map(h => String(h).trim());
+  }
+  return { sheet: sheet, values: values, headers: headers, col: name => headers.indexOf(name) };
+}
+
+// 日期與文字欄一律存成純文字，避免試算表自動改格式
+function setText_(sheet, row, col, value) {
+  sheet.getRange(row, col).setNumberFormat('@');
+  sheet.getRange(row, col).setValue(safeCell_(value));
+}
+
 function appendOrder_(order, opts) {
   const id = 'MT-' + hashOrder_(order.nonce).slice(0, 18).toUpperCase();
   const product = MANGO_PRODUCTS[order.product];
-  const amount = product.price * order.quantity;
+  const orderDate = order.orderedOn || new Date();
+  const amount = autoAmount_(order.product, order.quantity, seasonOf_(Utilities.formatDate(orderDate, 'Asia/Taipei', 'yyyy/MM/dd')));
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(6000)) throw new Error('系統忙碌中，請稍後使用同一個表單重試。');
   try {
     const sh = getOrdersSheet_();
     const actual = sh.getRange(1, 1, 1, MANGO_HEADERS.length + 1).getDisplayValues()[0];
     if (!MANGO_HEADERS.every((label, i) => label === actual[i])) throw new Error('表單目前無法接單，請稍後再試。');
-    const hasAmountColumn = String(actual[MANGO_HEADERS.length]).trim() === MANGO_AMOUNT_HEADER;
+    const t = openTable_();
     const last = sh.getLastRow();
     // 同一個 nonce 重送（網路不穩時）只回傳既有編號，不重複建單
     if (last > 1 && sh.getRange(2, 1, last - 1, 1).createTextFinder(id).matchEntireCell(true).findNext()) {
@@ -194,17 +336,20 @@ function appendOrder_(order, opts) {
     if (opts.rateLimit && n >= 8) throw new Error('同一電話短時間內已送出多筆訂單，請稍後再試。');
     const isTest = isTestOrder_(order);
     const row = [
-      id, new Date(), safeCell_(order.name), safeCell_(order.phone), safeCell_(order.address),
+      id, orderDate, safeCell_(order.name), safeCell_(order.phone), safeCell_(order.address),
       product.name, order.quantity, safeCell_(order.notes),
       isTest ? '測試（不出貨）' : (opts.status || '待確認'), '未付款', '', '', ''
     ];
-    if (hasAmountColumn) row.push(amount);
     const next = last + 1;
     if (next > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
     sh.getRange(next, 2).setNumberFormat('yyyy/mm/dd hh:mm:ss');
     sh.getRange(next, 3, 1, 4).setNumberFormat('@'); // 保留電話開頭的 0 與原始文字
     sh.getRange(next, 8).setNumberFormat('@');
     sh.getRange(next, 1, 1, row.length).setValues([row]);
+    if (amount !== '') sh.getRange(next, t.col(MANGO_AMOUNT_HEADER) + 1).setValue(amount);
+    if (order.owner) setText_(sh, next, t.col('訂單歸屬') + 1, order.owner);
+    if (order.wish !== '不指定') setText_(sh, next, t.col('希望到貨') + 1, order.wish);
+    if (order.deadline) setText_(sh, next, t.col('指定日期前到') + 1, order.deadline);
     SpreadsheetApp.flush();
     if (opts.rateLimit) {
       try { cache.put(phoneKey, String(n + 1), 900); } catch (_) { /* 訂單已寫入 */ }
@@ -228,50 +373,170 @@ function readOrders_() {
   return orders;
 }
 
-function updateOrder_(id, fields) {
-  if (!id) return { ok: false, error: '缺少訂單編號' };
+function checkFields_(fields) {
+  const has = k => Object.prototype.hasOwnProperty.call(fields, k);
+  if (has('status') && ORDER_STATUSES.indexOf(fields.status) < 0) return '不支援的狀態：' + fields.status;
+  if (has('paymentStatus') && PAYMENT_STATUSES.indexOf(fields.paymentStatus) < 0) return '不支援的付款狀態：' + fields.paymentStatus;
+  if (has('owner') && fields.owner !== '' && ownerNames_().indexOf(fields.owner) < 0) return '不支援的訂單歸屬：' + fields.owner;
+  if (has('wish') && WISHES.indexOf(fields.wish) < 0) return '不支援的到貨時間：' + fields.wish;
+  if (has('shipKind') && fields.shipKind !== '' && realKinds_().indexOf(fields.shipKind) < 0) return '不支援的出貨規格：' + fields.shipKind;
+  if (has('amount') && !/^\d{0,7}$/.test(String(fields.amount))) return '應收金額請填整數';
+  for (const k of ['deadline', 'planDate']) {
+    if (has(k) && fields[k] !== '' && !parseYmd_(fields[k])) return '日期格式錯誤';
+  }
+  for (const k of ['trackingNo', 'followUpNotes']) {
+    if (has(k) && (typeof fields[k] !== 'string' || fields[k].length > 400)) return '欄位內容過長或格式錯誤';
+  }
+  return '';
+}
+
+function ownerNames_() {
+  return Object.keys(OWNERS).map(k => OWNERS[k]);
+}
+
+function updateOrders_(ids, fields) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 500) return { ok: false, error: '缺少訂單編號' };
   if (!fields || typeof fields !== 'object') return { ok: false, error: '沒有要更新的欄位' };
   const keys = Object.keys(fields).filter(k => Object.prototype.hasOwnProperty.call(EDITABLE_FIELDS, k));
   if (!keys.length) return { ok: false, error: '沒有可更新的欄位' };
-  if ('status' in fields && ORDER_STATUSES.indexOf(fields.status) < 0) return { ok: false, error: '不支援的狀態：' + fields.status };
-  if ('paymentStatus' in fields && PAYMENT_STATUSES.indexOf(fields.paymentStatus) < 0) return { ok: false, error: '不支援的付款狀態：' + fields.paymentStatus };
-  for (const k of ['trackingNo', 'followUpNotes']) {
-    if (k in fields && (typeof fields[k] !== 'string' || fields[k].length > 400)) return { ok: false, error: '欄位內容過長或格式錯誤' };
-  }
+  const problem = checkFields_(fields);
+  if (problem) return { ok: false, error: problem };
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const sheet = getOrdersSheet_();
-    const values = sheet.getDataRange().getDisplayValues();
-    const headers = values[0].map(h => String(h).trim());
-    const col = name => headers.indexOf(name);
-    if (col('訂單編號') < 0) return { ok: false, error: '試算表缺少「訂單編號」欄' };
-    for (let r = 1; r < values.length; r++) {
-      if (values[r][col('訂單編號')] !== id) continue;
-      const today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy/MM/dd');
-      keys.forEach(k => {
-        const c = col(EDITABLE_FIELDS[k]);
-        if (c >= 0) sheet.getRange(r + 1, c + 1).setValue(k === 'status' || k === 'paymentStatus' ? fields[k] : safeCell_(fields[k]));
-      });
-      if (fields.status === '已出貨' && col('出貨日期') >= 0 && !values[r][col('出貨日期')]) {
-        sheet.getRange(r + 1, col('出貨日期') + 1).setValue(today);
-      }
-      if (fields.paymentStatus === '已付款' && col('收款日期') >= 0 && !values[r][col('收款日期')]) {
-        sheet.getRange(r + 1, col('收款日期') + 1).setValue(today);
-      }
-      return { ok: true, id: id };
-    }
-    return { ok: false, error: '找不到訂單：' + id };
+    const t = openTable_();
+    const rows = {};
+    for (let r = 1; r < t.values.length; r++) rows[t.values[r][t.col('訂單編號')]] = r;
+    const missing = ids.filter(id => !rows[id]);
+    if (missing.length) return { ok: false, error: '找不到訂單：' + missing.join('、') };
+    ids.forEach(id => updateRow_(t, rows[id], keys, fields));
+    SpreadsheetApp.flush();
+    return { ok: true, id: ids[0], count: ids.length };
   } finally {
     lock.releaseLock();
   }
+}
+
+function updateRow_(t, r, keys, fields) {
+  const before = t.values[r];
+  const put = (name, value) => { if (t.col(name) >= 0) t.sheet.getRange(r + 1, t.col(name) + 1).setValue(value); };
+  const text = (name, value) => { if (t.col(name) >= 0) setText_(t.sheet, r + 1, t.col(name) + 1, value); };
+  keys.forEach(k => {
+    const name = EDITABLE_FIELDS[k];
+    const v = fields[k];
+    if (k === 'status' || k === 'paymentStatus') put(name, v);
+    else if (k === 'amount') put(name, v === '' ? '' : Number(v));
+    else if (k === 'wish') text(name, v === '不指定' ? '' : v);
+    else if (k === 'shipKind') text(name, v ? MANGO_PRODUCTS[v].name : '');
+    else if (k === 'deadline' || k === 'planDate') text(name, v ? parseYmd_(v) : '');
+    else text(name, v);
+  });
+  // 出貨日期、收款日期跟著狀態走；按錯改回來時一併清掉
+  if (fields.status === '已出貨' && !before[t.col('出貨日期')]) put('出貨日期', today_());
+  if (OPEN_STATUSES.indexOf(fields.status) >= 0 && before[t.col('出貨日期')]) put('出貨日期', '');
+  if (fields.paymentStatus === '已付款' && !before[t.col('收款日期')]) put('收款日期', today_());
+  if (UNPAID_STATUSES.indexOf(fields.paymentStatus) >= 0 && before[t.col('收款日期')]) put('收款日期', '');
+  // 移出出貨名單：規格恢復成客人原本訂的
+  const clearPlan = fields.planDate === '' && !('shipKind' in fields);
+  if (clearPlan && before[t.col('出貨規格')]) text('出貨規格', '');
+  // 實際規格改變時重算金額（這次有手動填金額則以手動為準）
+  if (!('amount' in fields) && (clearPlan || 'shipKind' in fields)) {
+    const ordered = kindByName_(before[t.col('訂購產品形式')]);
+    const oldKind = kindByName_(before[t.col('出貨規格')]) || ordered;
+    const newKind = (clearPlan ? '' : fields.shipKind) || ordered;
+    if (oldKind !== newKind) {
+      put(MANGO_AMOUNT_HEADER, autoAmount_(newKind, Number(before[t.col('數量')]), seasonOf_(before[t.col('訂購日期')])));
+    }
+  }
+}
+
+/* ========== 確認出貨名單 ========== */
+// items: [{ id, kind, qty }]。qty 小於訂購數量時會拆單：這次出的另開一列，剩下的留在原本的順位。
+// 先檢查全部、都沒問題才寫入；同一個 nonce 重送不會重複拆單。
+function planShipment_(body) {
+  const planDate = parseYmd_(body.planDate);
+  if (!planDate) return { ok: false, error: '請選擇出貨日' };
+  if (typeof body.nonce !== 'string' || body.nonce.length < 8 || body.nonce.length > 60) return { ok: false, error: '頁面已過期，請重新整理' };
+  const items = body.items;
+  if (!Array.isArray(items) || !items.length || items.length > 300) return { ok: false, error: '出貨名單是空的' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const t = openTable_();
+    const rows = {};
+    for (let r = 1; r < t.values.length; r++) rows[t.values[r][t.col('訂單編號')]] = r;
+    const jobs = [];
+    const seen = {};
+    for (const item of items) {
+      const id = String((item && item.id) || '');
+      const r = rows[id];
+      if (!r) return { ok: false, error: '找不到訂單：' + id };
+      if (seen[id]) return { ok: false, error: '名單中有重複的訂單：' + id };
+      seen[id] = true;
+      const row = t.values[r];
+      const who = row[t.col('姓名')];
+      if (realKinds_().indexOf(item.kind) < 0) return { ok: false, error: who + '：請選擇要出的顆數' };
+      const splitId = id + '-' + hashOrder_(body.nonce + id).slice(0, 4).toUpperCase();
+      if (rows[splitId]) continue; // 上次已拆單完成
+      const planned = row[t.col('預定出貨日')];
+      if (planned && planned === planDate && row[t.col('出貨規格')] === MANGO_PRODUCTS[item.kind].name) continue; // 上次已寫入
+      if (planned) return { ok: false, error: who + ' 已經排在 ' + planned + ' 出貨，請重新同步後再排' };
+      if (OPEN_STATUSES.indexOf(row[t.col('訂單狀態')]) < 0) return { ok: false, error: who + ' 的訂單目前是「' + row[t.col('訂單狀態')] + '」，請重新同步後再排' };
+      const total = Number(row[t.col('數量')]);
+      const qty = Number(item.qty);
+      if (!Number.isInteger(qty) || qty < 1 || qty > total) return { ok: false, error: who + ' 的箱數不正確，請重新同步後再排' };
+      jobs.push({ r: r, row: row, kind: item.kind, qty: qty, total: total, splitId: splitId });
+    }
+    let next = t.sheet.getLastRow() + 1;
+    jobs.forEach(j => {
+      if (j.qty === j.total) return writePlan_(t, j.r + 1, j, planDate, j.row[t.col(MANGO_AMOUNT_HEADER)]);
+      splitRow_(t, j, next, planDate);
+      next++;
+    });
+    SpreadsheetApp.flush();
+    return { ok: true, count: jobs.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function writePlan_(t, sheetRow, j, planDate, amountText) {
+  setText_(t.sheet, sheetRow, t.col('預定出貨日') + 1, planDate);
+  setText_(t.sheet, sheetRow, t.col('出貨規格') + 1, MANGO_PRODUCTS[j.kind].name);
+  t.sheet.getRange(sheetRow, t.col('訂單狀態') + 1).setValue(CONFIRMED_STATUS);
+  const ordered = kindByName_(j.row[t.col('訂購產品形式')]);
+  if (!amountText || (ordered && ordered !== j.kind)) {
+    const amount = autoAmount_(j.kind, j.qty, seasonOf_(j.row[t.col('訂購日期')]));
+    t.sheet.getRange(sheetRow, t.col(MANGO_AMOUNT_HEADER) + 1).setValue(amount);
+  }
+}
+
+function splitRow_(t, j, next, planDate) {
+  const sh = t.sheet;
+  const width = t.headers.length;
+  const amountCol = t.col(MANGO_AMOUNT_HEADER);
+  const amount = Number(j.row[amountCol].replace(/[^\d.]/g, '')) || 0;
+  const part = amount ? Math.round(amount * j.qty / j.total) : '';
+  const copy = sh.getRange(j.r + 1, 1, 1, width).getValues()[0].map(v => typeof v === 'string' ? safeCell_(v) : v);
+  copy[t.col('訂單編號')] = j.splitId;
+  copy[t.col('數量')] = j.qty;
+  copy[amountCol] = part;
+  if (next > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
+  sh.getRange(next, 2).setNumberFormat('yyyy/mm/dd hh:mm:ss');
+  sh.getRange(next, 3, 1, 4).setNumberFormat('@');
+  sh.getRange(next, 8).setNumberFormat('@');
+  EXTRA_HEADERS.forEach(h => sh.getRange(next, t.col(h) + 1).setNumberFormat('@'));
+  sh.getRange(next, 1, 1, width).setValues([copy]);
+  writePlan_(t, next, j, planDate, String(part));
+  sh.getRange(j.r + 1, t.col('數量') + 1).setValue(j.total - j.qty);
+  if (amount) sh.getRange(j.r + 1, amountCol + 1).setValue(amount - part);
 }
 
 /* ========== 通知 ========== */
 function notifyMangoOrder_(sheetId, id, order, amount, source) {
   const isTest = isTestOrder_(order);
   const product = MANGO_PRODUCTS[order.product];
-  const subject = (isTest ? '【測試・不出貨】' : '') + '🥭 蔡爸爸芒果新訂單｜' + order.name + '｜' + product.name.replace('愛文芒果｜', '') + '×' + order.quantity;
+  const subject = (isTest ? '【測試・不出貨】' : '') + '🥭 蔡爸爸芒果新訂單｜' + order.name + '｜' + product.label + '×' + order.quantity;
   const body = [
     isTest ? '這是一筆測試訂單，請勿出貨或聯絡。' : '有一筆新訂單，已存入私人訂單與出貨追蹤表。',
     '',
@@ -281,7 +546,9 @@ function notifyMangoOrder_(sheetId, id, order, amount, source) {
     '電話：' + order.phone,
     '地址：' + order.address,
     '品項：' + product.name + ' × ' + order.quantity + ' 箱',
-    '應收金額：NT$' + amount.toLocaleString('en-US') + '（含運）',
+    '應收金額：' + (amount === '' ? '待定價' : 'NT$' + amount.toLocaleString('en-US') + '（含運）'),
+    '訂單歸屬：' + (order.owner || '未指定'),
+    '希望到貨：' + order.wish + (order.deadline ? '，' + order.deadline + ' 前要到' : ''),
     '備註：' + (order.notes || '（無）'),
     '',
     '開啟訂單與出貨追蹤表：https://docs.google.com/spreadsheets/d/' + sheetId + '/edit',
@@ -309,7 +576,32 @@ function validateOrder_(p, opts) {
   const notes = field_(p.notes || '', 0, 400, '備註請控制在 400 字內。');
   const nonce = p.nonce;
   if (typeof nonce !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nonce)) throw new Error('表單已失效，請重新整理頁面。');
-  return { name: name, phone: phone, address: address, product: product, quantity: Number(qty), notes: notes, nonce: nonce };
+  // 歸屬代碼不認得時當作未指定，不擋客人下單
+  const owner = typeof p.owner === 'string' && Object.prototype.hasOwnProperty.call(OWNERS, p.owner) ? OWNERS[p.owner] : '';
+  const wish = p.wish || '不指定';
+  if (WISHES.indexOf(wish) < 0) throw new Error('請選擇希望到貨時間。');
+  const deadline = p.deadline ? parseYmd_(p.deadline) : '';
+  if (p.deadline && (!deadline || deadline < today_())) throw new Error('指定日期請選今天以後的日期。');
+  // 店家補登較早的 LINE／電話訂單時，用客人實際訂購日排隊
+  let orderedOn = null;
+  if (!opts.requireConsent && p.orderedOn) {
+    const d = parseYmd_(p.orderedOn);
+    if (!d || d > today_()) throw new Error('客人訂購日不能晚於今天。');
+    if (d < today_()) orderedOn = new Date(d.replace(/\//g, '-') + 'T12:00:00+08:00');
+  }
+  return {
+    name: name, phone: phone, address: address, product: product, quantity: Number(qty), notes: notes, nonce: nonce,
+    owner: owner, wish: wish, deadline: deadline, orderedOn: orderedOn
+  };
+}
+
+// '2027-05-20' 或 '2027/5/20' → '2027/05/20'；不是真實日期則回傳空字串
+function parseYmd_(v) {
+  const m = String(v || '').match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/);
+  if (!m) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) return '';
+  return d.toISOString().slice(0, 10).replace(/-/g, '/');
 }
 
 function field_(v, min, max, message) {

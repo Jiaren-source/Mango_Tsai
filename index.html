@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f7fbf2">
 <title>枋寮蔡爸爸｜愛文芒果訂購</title>
-<meta name="description" content="枋寮蔡爸爸愛文芒果。選擇規格後填寫同一份訂購表單，送出後由店家確認。">
+<meta name="description" content="枋寮蔡爸爸愛文芒果。10 斤裝，可選每箱顆數，填寫訂購表單後依順序出貨。">
 <style>
 :root{color-scheme:light;--ink:#163e2c;--muted:#436151;--green:#176540;--lime:#e7f2d9;--gold:#fff0c0;--line:#cfddcb}
 *{box-sizing:border-box}body{margin:0;background:#f7fbf2;color:var(--ink);font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Noto Sans TC",sans-serif}
@@ -24,16 +24,26 @@
   <section class="hero" aria-labelledby="order-title">
     <p class="eyebrow">屏東枋寮</p>
     <h1 id="order-title">愛文芒果訂購</h1>
-    <p class="lead">請在同一份表單選擇規格與箱數、填寫收件資料。送出後會顯示訂單編號，由店家聯繫確認配送。價格均已含運費。</p>
+    <p class="lead">在表單選好顆數與箱數、填寫收件資料，就會排入順位。芒果等自然熟成才採收，依訂購順序出貨，出貨後才收款。</p>
     <a id="mango-customer-order" class="cta" href="https://script.google.com/macros/s/AKfycbyp8sG9etS5oy-baDBXj05ofviBLqYmUPisxm6tkOHzouKqhp2ckcQfGk3uPUnUqBqR/exec">填寫訂購表單 <span aria-hidden="true">↗</span></a>
   </section>
   <section class="products" aria-labelledby="spec-title">
-    <h2 id="spec-title">可選規格</h2>
-    <ul><li>5 斤裝<span class="price">NT$600</span></li><li>10 斤裝<span class="price">NT$1,100</span></li></ul>
-    <p class="note">※ 以上價格均已含運費。</p>
+    <h2 id="spec-title">10 斤裝，可選每箱顆數</h2>
+    <ul><li>12 顆</li><li>15 顆</li><li>18 顆</li><li>20~24 顆</li></ul>
+    <p class="note">※ 顆數越少，每顆越大。不挑大小可選「顆數都可以」，有貨先出。</p>
+    <p class="note">※ 價格每年不同，以訂購表單上顯示的為準，均已含運費。</p>
   </section>
   <p class="help">表單不收款。姓名、電話和地址只提供給店家，用於確認、配送與售後處理。</p>
 </main>
 <footer class="wrap bottom"><span>枋寮蔡爸爸愛文芒果</span><a href="./admin.html">店家：訂單管理中心</a></footer>
+<script>
+// 專屬連結（例如 ?from=dad）帶到訂購表單，訂單才知道是誰的客人
+(() => {
+  const from = new URLSearchParams(location.search).get('from');
+  if (!/^[a-z]{1,20}$/.test(from || '')) return;
+  const link = document.getElementById('mango-customer-order');
+  link.href += '?from=' + from;
+})();
+</script>
 </body>
 </html>
