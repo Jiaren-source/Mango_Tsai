@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const { chromium } = require('playwright');
-const { createSheet, loadGas } = require('./gas-mock');
+const { createSheet, loadGas, renderTemplate } = require('./gas-mock');
 
 const ROOT = path.join(__dirname, '..');
 const SHOTS = path.join(__dirname, 'screenshots');
@@ -14,23 +14,20 @@ const TOKEN = 'e2e-token';
 const sheet = createSheet(HEADERS);
 const gas = loadGas({ sheet, props: { ORDER_SHEET_ID: 'x', ORDERS_API_TOKEN: TOKEN } });
 
-// 把 Apps Script 的 Index.html 樣板轉成一般網頁（展開 <? ?> 品項選單）
-function renderFormTemplate() {
-  const labels = {};
-  for (const [k, p] of Object.entries(gas.MANGO_PRODUCTS)) labels[k] = p.label;
-  const opts = Object.entries(labels).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-  const html = fs.readFileSync(path.join(ROOT, 'apps-script', 'Index.html'), 'utf8')
-    .replace(/<\? Object\.keys\(catalog\)[\s\S]*?\}\); \?>/, opts);
+// 用真的 doGet 展開 Apps Script 的 Index.html 樣板
+function renderFormTemplate(params = {}) {
+  const html = renderTemplate(fs.readFileSync(path.join(ROOT, 'apps-script', 'Index.html'), 'utf8'), gas.doGet({ parameter: params }).vars);
   assert.ok(!html.includes('<?'), 'Index.html 樣板仍有未展開的 scriptlet');
   return html;
 }
+const cell = (id, name) => sheet.data.find(r => r[0] === id)?.[sheet.data[0].indexOf(name)] ?? '';
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/__form') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(renderFormTemplate()); }
+  if (url.pathname === '/__form') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(renderFormTemplate(Object.fromEntries(url.searchParams))); }
   const file = path.join(ROOT, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname));
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
-  res.writeHead(200, { 'content-type': file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' });
+  res.writeHead(200, { 'content-type': file.endsWith('.html') ? 'text/html; charset=utf-8' : file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
 });
 
@@ -43,11 +40,12 @@ const server = http.createServer((req, res) => {
   const results = [];
   const step = async (name, fn) => {
     try { await fn(); results.push(['ok', name]); console.log('ok   ' + name); }
-    catch (e) { results.push(['FAIL', name]); console.log('FAIL ' + name + '\n     ' + e.message.split('\n')[0]); }
+    catch (e) { results.push(['FAIL', name]); console.log('FAIL ' + name + '\n     ' + e.message.split('\n').slice(0, 12).join('\n     ')); }
   };
 
   async function newPage(viewport = { width: 1280, height: 900 }) {
-    const ctx = await browser.newContext({ viewport });
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+    ctx.setDefaultTimeout(6000);
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -64,13 +62,16 @@ const server = http.createServer((req, res) => {
   }
 
   // 1. 客戶首頁
-  await step('首頁顯示兩種規格與含運價格，連到訂購表單與管理中心', async () => {
+  await step('首頁顯示四種顆數、不寫死價格，專屬連結會帶到訂購表單', async () => {
     const { page, ctx } = await newPage({ width: 390, height: 844 });
     await page.goto(base + '/');
     const text = await page.textContent('body');
-    assert.ok(text.includes('5 斤裝') && text.includes('NT$600') && text.includes('10 斤裝') && text.includes('NT$1,100'));
+    for (const t of ['12 顆', '15 顆', '18 顆', '20~24 顆', '含運費']) assert.ok(text.includes(t), t);
+    assert.ok(!text.includes('NT$'));
     assert.match(await page.getAttribute('#mango-customer-order', 'href'), /script\.google\.com\/macros\/s\/.+\/exec$/);
     assert.equal(await page.getAttribute('footer a', 'href'), './admin.html');
+    await page.goto(base + '/?from=mom');
+    assert.match(await page.getAttribute('#mango-customer-order', 'href'), /\/exec\?from=mom$/);
     await page.screenshot({ path: path.join(SHOTS, '1-index-mobile.png'), fullPage: true });
     await ctx.close();
   });
@@ -91,24 +92,27 @@ const server = http.createServer((req, res) => {
         return make(() => {}, () => {});
       })() } };
     });
-    await page.goto(base + '/__form');
+    await page.goto(base + '/__form?from=mom');
     const opts = await page.$$eval('#product option', os => os.map(o => o.textContent));
-    assert.deepEqual(opts.slice(1), ['愛文芒果｜5斤裝　NT$600（含運）', '愛文芒果｜10斤裝　NT$1,100（含運）']);
+    assert.deepEqual(opts.slice(1), ['10斤裝｜12顆　價格待公布', '10斤裝｜15顆　價格待公布', '10斤裝｜18顆　價格待公布', '10斤裝｜20~24顆　價格待公布', '10斤裝｜顆數都可以，有貨先出（依實際出貨規格計價）']);
     await page.fill('#name', '林小美');
     await page.fill('#phone', '0987654321');
     await page.fill('#address', '屏東縣枋寮鄉中山路一段100號');
-    await page.selectOption('#product', '5jin');
+    await page.selectOption('#product', 'k12');
     await page.fill('#quantity', '2');
+    await page.selectOption('#wish', '假日');
     await page.check('#consent');
+    await page.screenshot({ path: path.join(SHOTS, '2-form.png'), fullPage: true });
     await page.click('#send');
     await page.waitForSelector('#success:not([hidden])');
     customerId = (await page.textContent('#receipt')).trim();
     assert.match(customerId, /^MT-[0-9A-F]{18}$/);
     const row = sheet.data.find(r => r[0] === customerId);
     assert.ok(row, '試算表沒有這筆');
-    assert.equal(row[13], 1200);
+    assert.equal(row[13] ?? '', '');
+    assert.deepEqual([cell(customerId, '訂單歸屬'), cell(customerId, '希望到貨')], ['媽媽', '假日']);
     const home = page.locator('#success a#home');
-    assert.equal(await home.getAttribute('href'), 'https://jiaren-source.github.io/Mango_Tsai/');
+    assert.equal(await home.getAttribute('href'), 'https://jiaren-source.github.io/Mango_Tsai/?from=mom');
     assert.equal(await home.getAttribute('target'), '_top');
     assert.ok(await home.isVisible(), '成功畫面沒有回首頁按鈕');
     await page.screenshot({ path: path.join(SHOTS, '2-form-success.png'), fullPage: true });
@@ -134,7 +138,7 @@ const server = http.createServer((req, res) => {
     await page.fill('#name', '林小美');
     await page.fill('#phone', '12345678');
     await page.fill('#address', '屏東縣枋寮鄉中山路一段100號');
-    await page.selectOption('#product', '10jin');
+    await page.selectOption('#product', 'k15');
     await page.fill('#quantity', '1');
     await page.check('#consent');
     await page.click('#send');
@@ -169,7 +173,22 @@ const server = http.createServer((req, res) => {
     const card = page.locator(`.order[data-id="${customerId}"]`);
     await card.waitFor();
     assert.ok((await card.textContent()).includes('林小美'));
-    assert.ok((await card.textContent()).includes('NT$1,200'));
+    assert.ok((await card.textContent()).includes('待定價'));
+    assert.ok((await card.textContent()).includes('媽媽'));
+  });
+
+  await step('設定今年價格 → 補上應收金額；同步不會蓋掉正在填的價格', async () => {
+    await page.click('nav.tabs button[data-view=settings]');
+    for (const [k, v] of [['k12', 1500], ['k15', 1300], ['k18', 1200], ['k20', 1100]]) await page.fill('#price-' + k, String(v));
+    await page.click('#syncButton');
+    await page.waitForFunction(() => !document.getElementById('syncButton').disabled);
+    assert.equal(await page.inputValue('#price-k12'), '1500');
+    await page.click('#priceForm button[type=submit]');
+    await page.waitForSelector('#priceNotice.ok');
+    assert.equal(cell(customerId, '應收金額'), 3000);
+    assert.equal(await page.locator('#ownerLinks input').first().inputValue(), base + '/?from=dad');
+    await page.screenshot({ path: path.join(SHOTS, '6-admin-settings.png'), fullPage: true });
+    await page.click('nav.tabs button[data-view=orders]');
   });
 
   await step('錯誤密碼會顯示同步失敗', async () => {
@@ -207,31 +226,116 @@ const server = http.createServer((req, res) => {
 
   await step('代客下單：貼訊息自動帶入 → 寫入試算表（已確認／待出貨）', async () => {
     await page.click('nav.tabs button[data-view=new]');
-    await page.fill('#rawMessage', '王小明 0912-345-678 高雄市三民區建工路10號 兩箱10斤裝 管理室代收');
+    await page.fill('#rawMessage', '王小明 0912-345-678 高雄市三民區建工路10號 兩箱15顆 管理室代收');
     await page.click('#parseButton');
     assert.equal(await page.inputValue('#nName'), '王小明');
     assert.equal(await page.inputValue('#nPhone'), '0912345678');
     assert.equal(await page.inputValue('#nAddress'), '高雄市三民區建工路10號');
-    assert.equal(await page.inputValue('#nProduct'), '10jin');
+    assert.equal(await page.inputValue('#nProduct'), 'k15');
     assert.equal(await page.inputValue('#nQty'), '2');
-    assert.ok((await page.textContent('#nTotal')).includes('NT$2,200'));
+    assert.ok((await page.textContent('#nTotal')).includes('NT$2,600'));
     await page.screenshot({ path: path.join(SHOTS, '3-admin-new.png'), fullPage: true });
+    await page.selectOption('#nOwner', 'jiaren');
     await page.click('#newSubmit');
     await page.waitForSelector('#newNotice.ok');
     const row = sheet.data.find(r => r[2] === '王小明');
     assert.ok(row, '試算表沒有代客訂單');
-    assert.deepEqual([row[5], row[6], row[8], row[13]], ['愛文芒果｜10斤裝', 2, '已確認／待出貨', 2200]);
+    assert.deepEqual([row[5], row[6], row[8], row[13]], ['愛文芒果｜10斤裝 15顆', 2, '已確認／待出貨', 2600]);
   });
 
-  await step('訂單篩選與統計：待出貨 1 筆、備貨 10斤裝 2 箱', async () => {
+  await step('訂單篩選與統計：待出貨 1 筆、備貨 15顆 2 箱', async () => {
     await page.click('nav.tabs button[data-view=orders]');
     await page.click('.chip[data-filter=open]');
     assert.equal(await page.locator('.order').count(), 1);
     await page.screenshot({ path: path.join(SHOTS, '4-admin-orders.png'), fullPage: true });
     await page.click('nav.tabs button[data-view=stats]');
     const prep = await page.textContent('#prepTable');
-    assert.ok(prep.includes('愛文芒果｜10斤裝') && prep.includes('2'));
+    assert.ok(prep.includes('愛文芒果｜10斤裝 15顆') && prep.includes('2'));
     assert.ok((await page.textContent('#statCards')).includes('全部訂單3'));
+  });
+
+  await step('採收排貨：輸入箱數 → 建議名單 → 分批 → 確認 → 複製 → 已排定', async () => {
+    const call = o => JSON.parse(gas.doPost({ postData: { contents: JSON.stringify({ token: TOKEN, ...o }) } }).text);
+    const add = (name, product, quantity, extra) => call({ action: 'addOrder', order: { name, phone: '0911222333', address: '台南市東區測試路100號', product, quantity, nonce: require('crypto').randomUUID(), owner: 'dad', ...extra } }).id;
+    const big = add('陳大單', 'k15', 5), any = add('張都可', 'any', 1), weekday = add('李平日', 'k15', 1, { wish: '平日' });
+    await page.click('nav.tabs button[data-view=ship]');
+    await page.fill('#shipDate', '2027-05-21'); // 週五出、週六到
+    await page.dispatchEvent('#shipDate', 'change');
+    assert.equal(await page.inputValue('#arriveDate'), '2027-05-22');
+    await page.fill('#stock-k15', '4'); await page.fill('#stock-k18', '1');
+    await page.click('#suggestButton');
+    await page.waitForSelector('#planCard:not([hidden])');
+    const text = await page.textContent('#planRows');
+    assert.ok(text.includes('要 5 箱，只剩 2 箱') && text.includes('要平日到貨'));
+    assert.equal(await page.locator('#planRows input[type=checkbox]:checked').count(), 2);
+    // 大單先出 3 箱會超過可出數，按鈕要鎖住；改 2 箱才可以
+    const row = page.locator('.prow', { hasText: '陳大單' });
+    await row.locator('[data-f=qty]').fill('3'); await row.locator('[data-f=qty]').blur();
+    assert.equal(await page.isDisabled('#confirmPlan'), true);
+    await row.locator('[data-f=qty]').fill('2'); await row.locator('[data-f=qty]').blur();
+    await page.screenshot({ path: path.join(SHOTS, '7-admin-plan.png'), fullPage: true });
+    await page.click('#confirmPlan');
+    await page.waitForSelector('#shipNotice.ok');
+    assert.equal(cell(big, '數量'), 3);
+    assert.equal(cell(any, '出貨規格'), '愛文芒果｜10斤裝 18顆');
+    assert.equal(cell(weekday, '預定出貨日'), '');
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.click('#plannedList [data-act=copy]');
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(copied.includes('5/21（五）') && copied.includes('陳大單 2 箱') && copied.includes('合計 5 箱、3 筆'), copied);
+    await page.screenshot({ path: path.join(SHOTS, '8-admin-planned.png'), fullPage: true });
+  });
+
+  await step('大字簡易頁：設定 → 寄出 → 按錯復原 → 收錢 → 幫朋友下單', async () => {
+    const m = await newPage({ width: 390, height: 844 });
+    const p = m.page;
+    await p.goto(base + '/simple.html');
+    await p.fill('#token', 'wrong'); await p.click('#setupForm button');
+    await p.waitForSelector('#msg.err');
+    await p.fill('#token', TOKEN); await p.click('#setupForm button');
+    await p.waitForSelector('#shipList .card');
+    await p.screenshot({ path: path.join(SHOTS, '9-simple-ship.png') });
+    const id = await p.locator('#shipList .card', { hasText: '陳大單' }).getAttribute('data-id');
+    const ship = () => p.locator(`#shipList [data-id="${id}"] button`).click();
+    await ship(); await p.waitForSelector('#undo:not([hidden])');
+    await p.waitForFunction(i => !document.querySelector(`#shipList [data-id="${i}"]`), id);
+    assert.equal(cell(id, '訂單狀態'), '已出貨');
+    await p.click('#undoBtn'); await p.waitForSelector(`#shipList [data-id="${id}"]`);
+    assert.deepEqual([cell(id, '訂單狀態'), cell(id, '出貨日期')], ['已確認／待出貨', '']);
+    await ship(); await p.waitForFunction(i => !document.querySelector(`#shipList [data-id="${i}"]`), id);
+    await p.click('nav button[data-v=money]');
+    const text = await p.textContent('#v-money');
+    assert.ok(text.includes('陳大單') && text.includes('NT$2,600') && !text.includes('林小美'), text);
+    await p.screenshot({ path: path.join(SHOTS, '10-simple-money.png') });
+    await p.locator(`#moneyList [data-id="${id}"] button`).click();
+    await p.waitForFunction(() => document.getElementById('moneyList').textContent.includes('都收齊了'));
+    assert.equal(cell(id, '付款狀態'), '已付款');
+    await p.click('nav button[data-v=new]');
+    await p.fill('#paste', '周阿姨 0933444555 屏東縣枋寮鄉中山路12號 12顆');
+    await p.click('#fill'); await p.click('[data-step="1"]');
+    await p.screenshot({ path: path.join(SHOTS, '11-simple-new.png'), fullPage: true });
+    await p.click('#save'); await p.waitForSelector('#newMsg.ok');
+    const added = sheet.data.find(r => r[2] === '周阿姨');
+    assert.deepEqual([added[5], added[6], cell(added[0], '訂單歸屬')], ['愛文芒果｜10斤裝 12顆', 2, '爸爸']);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await m.ctx.close();
+  });
+
+  await step('收款分頁：各自未收款、按已收款', async () => {
+    await page.click('nav.tabs button[data-view=ship]');
+    await page.click('#syncButton');
+    page.once('dialog', d => d.accept());
+    await page.waitForFunction(() => !document.getElementById('syncButton').disabled);
+    await page.click('#plannedList [data-act=shipAll]');
+    await page.waitForFunction(() => document.getElementById('plannedList').textContent.includes('沒有排定'));
+    await page.click('nav.tabs button[data-view=money]');
+    await page.click('#moneyFilters [data-owner=Jiaren]');
+    const text = await page.textContent('#moneyList');
+    assert.ok(text.includes('王小明') && !text.includes('張都可') && text.includes('今天出貨'), text);
+    await page.screenshot({ path: path.join(SHOTS, '12-admin-money.png'), fullPage: true });
+    await page.click('#moneyList [data-act=paid]');
+    await page.waitForFunction(() => document.getElementById('moneyList').textContent.includes('沒有未收款'));
+    await page.click('nav.tabs button[data-view=stats]');
   });
 
   await step('匯出 CSV 可下載', async () => {
@@ -248,6 +352,8 @@ const server = http.createServer((req, res) => {
     await m.page.waitForFunction(() => document.getElementById('syncStatus').textContent.startsWith('已同步'));
     const overflow = await m.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(overflow, false, '手機版出現水平捲動');
+    await m.page.click('nav.tabs button[data-view=ship]');
+    assert.equal(await m.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, '排貨頁水平捲動');
     await m.page.screenshot({ path: path.join(SHOTS, '5-admin-mobile.png'), fullPage: true });
     await m.ctx.close();
   });

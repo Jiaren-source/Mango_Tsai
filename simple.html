@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#176540">
+<title>芒果訂單｜大字簡易頁</title>
+<style>
+:root{color-scheme:light;--ink:#12301f;--muted:#48604f;--green:#176540;--line:#cbdcc6;--bg:#f7fbf2;--red:#a3372b;--gold:#fff0c0}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:22px/1.5 system-ui,-apple-system,"Noto Sans TC",sans-serif;padding-bottom:8rem}
+main{width:min(100% - 1.4rem,640px);margin:auto}
+h1{font-size:1.5rem;margin:1rem 0 .3rem}h2{font-size:1.25rem;margin:1.3rem 0 .5rem}p{margin:.4rem 0}
+.muted{color:var(--muted);font-size:1rem}
+.card{background:#fff;border:2px solid var(--line);border-radius:20px;padding:1rem;margin:.8rem 0}
+.card.late{border-color:var(--red)}
+.who{font-size:1.5rem;font-weight:850;line-height:1.25}.what{font-size:1.35rem;font-weight:800;color:var(--green)}
+.card a{color:var(--green);font-weight:800}
+.tag{display:inline-block;background:var(--gold);border-radius:10px;padding:.1rem .6rem;font-weight:800;font-size:1rem;margin:.2rem .3rem .2rem 0}.tag.red{background:#fdecea;color:var(--red)}
+button,.btn{font:inherit;font-weight:850;width:100%;min-height:64px;border-radius:16px;border:2px solid var(--green);background:var(--green);color:#fff;cursor:pointer;margin-top:.7rem;padding:.4rem .8rem}
+button.light{background:#fff;color:var(--green)}button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:4px solid #e0a800;outline-offset:2px}
+label{display:block;font-weight:800;margin:1rem 0 .3rem}
+input,select,textarea{font:inherit;width:100%;min-height:62px;border:2px solid #9db3a2;border-radius:14px;padding:.5rem .8rem;background:#fff;color:var(--ink)}
+textarea{min-height:110px}
+.qty{display:grid;grid-template-columns:72px 1fr 72px;gap:.6rem;align-items:center}.qty button{margin:0;font-size:1.8rem;padding:0}.qty input{text-align:center;font-size:1.7rem;font-weight:850}
+nav{position:fixed;inset:auto 0 0;background:#fff;border-top:2px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;padding:.5rem .5rem calc(.5rem + env(safe-area-inset-bottom));z-index:5}
+nav button{margin:0;padding:.2rem;font-size:1.1rem;min-height:70px;line-height:1.25;background:#fff;color:var(--green)}nav button[aria-selected=true]{background:var(--green);color:#fff}
+.notice{padding:.7rem .9rem;border-radius:14px;font-weight:750;background:var(--gold)}.notice:empty{display:none}.notice.err{background:#fdecea;color:var(--red)}.notice.ok{background:#e3f4df;color:var(--green)}
+#undo{position:fixed;left:.7rem;right:.7rem;bottom:calc(6.2rem + env(safe-area-inset-bottom));background:#12301f;color:#fff;border-radius:16px;padding:.6rem .6rem .6rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-weight:750;max-width:640px;margin:auto;z-index:6}
+#undo button{width:auto;margin:0;min-height:54px;background:var(--gold);color:var(--ink);border-color:var(--gold)}
+</style>
+</head>
+<body>
+<main>
+  <p class="notice" id="msg" role="status"></p>
+
+  <section id="v-setup" hidden>
+    <h1>第一次使用</h1>
+    <p class="muted">只要設定一次，之後打開就能用。</p>
+    <form id="setupForm">
+      <label for="me">這支手機是誰在用？</label><select id="me"></select>
+      <label for="token">同步密碼</label><input id="token" type="password" autocomplete="off" required>
+      <button type="submit">開始使用</button>
+    </form>
+  </section>
+
+  <section id="v-ship" hidden><h1>要寄的芒果</h1><div id="shipList"></div></section>
+
+  <section id="v-new" hidden>
+    <h1>幫朋友下單</h1>
+    <form id="newForm" novalidate>
+      <label for="paste">貼上 LINE 訊息（可以不填）</label><textarea id="paste" placeholder="王小明 0912345678 地址 兩箱15顆"></textarea>
+      <button type="button" class="light" id="fill">自動填到下面</button>
+      <label for="name">收件人</label><input id="name" autocomplete="off">
+      <label for="phone">電話</label><input id="phone" type="tel" autocomplete="off">
+      <label for="address">地址</label><textarea id="address"></textarea>
+      <label for="product">一箱幾顆</label><select id="product"></select>
+      <label for="qty">幾箱</label><div class="qty"><button type="button" class="light" data-step="-1" aria-label="少一箱">－</button><input id="qty" type="number" inputmode="numeric" min="1" max="99" value="1"><button type="button" class="light" data-step="1" aria-label="多一箱">＋</button></div>
+      <label for="wish">哪天方便收</label><select id="wish"></select>
+      <label for="deadline">最晚哪天要到（沒有就不填）</label><input id="deadline" type="date">
+      <label for="notes">備註</label><textarea id="notes"></textarea>
+      <label for="owner">誰的客人</label><select id="owner"></select>
+      <p class="notice" id="newMsg" role="alert"></p>
+      <button type="submit" id="save">送出訂單</button>
+    </form>
+  </section>
+
+  <section id="v-money" hidden><h1 id="moneyTitle">還沒收的錢</h1><div id="moneyList"></div></section>
+
+  <p class="muted" style="text-align:center;margin-top:2rem"><button type="button" class="light" id="refresh">重新整理</button><a href="./admin.html">完整管理中心</a>　<a href="#" id="resetup">更改設定</a></p>
+</main>
+<div id="undo" role="status" hidden><span id="undoText"></span><button type="button" id="undoBtn">按錯了</button></div>
+<nav id="nav" hidden>
+  <button type="button" data-v="ship" aria-selected="true">要寄的</button>
+  <button type="button" data-v="new" aria-selected="false">幫朋友<br>下單</button>
+  <button type="button" data-v="money" aria-selected="false">收錢</button>
+</nav>
+
+<script src="./shared.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let orders = [];
+let view = 'ship';
+let nonce = '';
+let undoTimer;
+
+function say(el, kind, text) { el.className = 'notice ' + kind; el.textContent = text; }
+function me() { return OWNERS[getSync().me] ? getSync().me : 'dad'; }
+
+function show(v) {
+  view = v;
+  ['setup', 'ship', 'new', 'money'].forEach(k => { $('v-' + k).hidden = k !== v; });
+  $('nav').hidden = v === 'setup';
+  $('refresh').hidden = v === 'setup';
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
+  scrollTo(0, 0);
+}
+
+async function load() {
+  $('refresh').disabled = true;
+  try {
+    orders = fromApi(await api({ action: 'orders' }));
+    say($('msg'), '', '');
+    render();
+    return true;
+  } catch (e) { say($('msg'), 'err', '讀不到訂單：' + e.message); return false; }
+  finally { $('refresh').disabled = false; }
+}
+
+const box = o => `${kindShort(o.shipKind || o.kind) || o.items[0].name}　${o.quantity} 箱`;
+
+function render() {
+  const planned = orders.filter(isPlanned).sort((a, b) => a.planDate.localeCompare(b.planDate) || String(a.createdAt).localeCompare(String(b.createdAt)));
+  const dates = [...new Set(planned.map(o => o.planDate))];
+  $('shipList').innerHTML = dates.map(d => {
+    const list = planned.filter(o => o.planDate === d);
+    const when = d === today() ? '今天' : d < today() ? '過了還沒寄' : '之後';
+    return `<h2>${when}　${niceDate(d)}　共 ${list.reduce((s, o) => s + o.quantity, 0)} 箱</h2>` + list.map(o => `<div class="card ${d < today() ? 'late' : ''}" data-id="${esc(o.id)}">
+      <div class="who">${esc(o.customerName)}</div><div class="what">${esc(box(o))}</div>
+      ${o.wish !== '不指定' ? `<span class="tag">${o.wish}到貨</span>` : ''}${o.deadline ? `<span class="tag red">${niceDate(o.deadline)}前要到</span>` : ''}<span class="tag">${esc(o.owner || '未指定')}的客人</span>
+      <p>${esc(o.address)}<br><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></p>
+      ${o.notes ? `<p class="muted">備註：${esc(o.notes)}</p>` : ''}
+      <button type="button" data-act="shipped">寄出了</button></div>`).join('');
+  }).join('') || '<div class="card">目前沒有要寄的。<p class="muted">採收後排好名單，就會出現在這裡。</p></div>';
+
+  const mine = orders.filter(o => isUnpaid(o) && o.owner === OWNERS[me()]).sort((a, b) => a.shipDate.localeCompare(b.shipDate));
+  $('moneyTitle').textContent = `${OWNERS[me()]}還沒收的錢`;
+  $('moneyList').innerHTML = (mine.length ? `<p class="what">共 ${money(mine.reduce((s, o) => s + o.amount, 0))}</p>` : '<div class="card">都收齊了。</div>') + mine.map(o => {
+    const n = o.shipDate ? daysBetween(o.shipDate, today()) : 0;
+    return `<div class="card" data-id="${esc(o.id)}"><div class="who">${esc(o.customerName)}　${o.amount ? money(o.amount) : '還沒定價'}</div>
+      <p>${esc(box(o))}<br>${n > 0 ? `寄出 ${n} 天了` : '今天寄出'}　<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></p>
+      <button type="button" data-act="paid">收到錢了</button></div>`;
+  }).join('');
+}
+
+function offerUndo(text, id, fields) {
+  $('undoText').textContent = text; $('undo').hidden = false;
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => { $('undo').hidden = true; }, 10000);
+  $('undoBtn').onclick = async () => {
+    $('undo').hidden = true;
+    try { await api({ action: 'updateOrder', id, fields }); await load(); } catch (e) { say($('msg'), 'err', '沒有改回來：' + e.message); }
+  };
+}
+
+async function act(e) {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const o = orders.find(x => x.id === b.closest('[data-id]').dataset.id);
+  const paid = b.dataset.act === 'paid';
+  b.disabled = true; b.textContent = '記錄中…';
+  try {
+    await api({ action: 'updateOrder', id: o.id, fields: paid ? { paymentStatus: '已付款' } : { status: STATUS.shipped.sheet } });
+    offerUndo(`${o.customerName}：${paid ? '已收錢' : '已寄出'}`, o.id, paid ? { paymentStatus: o.paymentStatus } : { status: STATUS[o.status].sheet });
+    await load();
+  } catch (err) { say($('msg'), 'err', '沒有記到：' + err.message); scrollTo(0, 0); render(); }
+}
+
+function start() {
+  if (!getSync().token) { $('me').value = me(); return show('setup'); }
+  $('owner').value = me();
+  show('ship'); load();
+}
+
+$('me').innerHTML = $('owner').innerHTML = Object.entries(OWNERS).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
+$('product').innerHTML = '<option value="">請選擇</option>' + PRODUCTS.map(p => `<option value="${p.key}">${esc(p.short)}</option>`).join('');
+$('wish').innerHTML = WISHES.map(w => `<option value="${w}">${w === '不指定' ? '都可以' : w}</option>`).join('');
+$('deadline').min = today();
+
+$('setupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const before = getSync();
+  setSync({ url: before.url || ORDER_FORM_URL, token: $('token').value.trim(), me: $('me').value });
+  say($('msg'), '', '連線中…');
+  if (await load()) { $('token').value = ''; $('owner').value = me(); show('ship'); }
+  else setSync({ token: before.token || '' });
+});
+$('resetup').addEventListener('click', e => { e.preventDefault(); $('me').value = me(); $('token').value = getSync().token || ''; show('setup'); });
+$('nav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { $('undo').hidden = true; show(b.dataset.v); } });
+$('refresh').addEventListener('click', load);
+$('shipList').addEventListener('click', act);
+$('moneyList').addEventListener('click', act);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && view !== 'setup') load(); });
+
+$('newForm').addEventListener('input', () => { nonce = ''; });
+$('newForm').addEventListener('click', e => {
+  const b = e.target.closest('[data-step]'); if (!b) return;
+  $('qty').value = Math.min(99, Math.max(1, (Number($('qty').value) || 1) + Number(b.dataset.step))); nonce = '';
+});
+$('fill').addEventListener('click', () => {
+  const r = parseMessage($('paste').value.trim());
+  ['name', 'phone', 'address', 'product', 'wish', 'notes'].forEach(k => { if (r[k]) $(k).value = r[k]; });
+  if (r.quantity) $('qty').value = r.quantity;
+  nonce = '';
+  say($('newMsg'), '', '已填好，請往下檢查對不對。');
+});
+$('newForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  nonce ||= uuid();
+  const order = { nonce, name: $('name').value.trim(), phone: $('phone').value.trim(), address: $('address').value.trim(), product: $('product').value,
+    quantity: $('qty').value, wish: $('wish').value, deadline: $('deadline').value, notes: $('notes').value.trim(), owner: $('owner').value };
+  $('save').disabled = true; say($('newMsg'), '', '送出中…');
+  try {
+    await api({ action: 'addOrder', order });
+    $('newForm').reset(); $('owner').value = me(); nonce = '';
+    say($('newMsg'), 'ok', `${order.name} 的訂單記好了，已排入順位。`);
+    load();
+  } catch (err) { say($('newMsg'), 'err', err.message + '（修改後再按一次就好）'); }
+  finally { $('save').disabled = false; }
+});
+
+start();
+</script>
+</body>
+</html>
