@@ -87,6 +87,9 @@ h3{margin:.2rem 0 .6rem}
 pre.line{white-space:pre-wrap;font:inherit;background:#f4f8ef;border:1px solid var(--line);border-radius:12px;padding:.8rem;margin:.6rem 0}
 @media(max-width:600px){.stock{grid-template-columns:repeat(2,minmax(0,1fr))}.prow{grid-template-columns:auto 1fr}.prow .pick{grid-column:2}.linkrow{grid-template-columns:1fr auto}.linkrow b{grid-column:1/-1}}
 @media(max-width:600px){.grid{grid-template-columns:1fr}.orders{grid-template-columns:1fr}nav.tabs{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}nav.tabs button{padding:.5rem .25rem;white-space:nowrap;font-size:.95rem}}
+.todo{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;background:#fff6dc;border:1px solid #e8d69d;border-radius:14px;padding:.6rem .8rem;margin-bottom:1rem;font-weight:750;color:#7a5200}
+.todo[hidden]{display:none}
+.pay{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}.pay input{width:7.5rem}
 @media print{header.top,.syncbar,.filters,.actions,nav{display:none!important}}
 </style>
 </head>
@@ -113,6 +116,7 @@ pre.line{white-space:pre-wrap;font:inherit;background:#f4f8ef;border:1px solid v
     <button type="button" class="btn primary" id="syncButton">從試算表同步</button>
   </div>
   <p class="notice" id="backendNotice" role="alert"></p>
+  <div class="todo" id="todo" role="status" hidden></div>
   <!-- 訂單 -->
   <section class="view" id="view-orders" aria-labelledby="h-orders">
     <h2 id="h-orders">訂單總覽</h2>
@@ -219,6 +223,13 @@ pre.line{white-space:pre-wrap;font:inherit;background:#f4f8ef;border:1px solid v
       <p class="notice" id="priceNotice" role="status"></p>
       <button type="submit" class="btn primary">儲存價格</button>
     </form>
+    <form id="payForm" class="card" novalidate style="margin-bottom:.9rem">
+      <h2>各自的收款帳號</h2>
+      <p class="muted small" style="margin-top:0">「收款」分頁和大字頁複製收款訊息時會帶入，例如銀行、分行、帳號、戶名。帳號存在你的 Apps Script，不會放在公開網頁上。</p>
+      <div class="grid" id="payInputs"></div>
+      <p class="notice" id="payNotice" role="status"></p>
+      <button type="submit" class="btn primary" style="margin-top:.8rem">儲存收款帳號</button>
+    </form>
     <div class="card">
       <h2>專屬訂購連結</h2>
       <p class="muted small" style="margin-top:0">各自把自己的連結傳給朋友，訂單就會自動記是誰的客人。</p>
@@ -244,17 +255,24 @@ pre.line{white-space:pre-wrap;font:inherit;background:#f4f8ef;border:1px solid v
 
 <dialog id="editDialog" aria-labelledby="editTitle">
   <form method="dialog" id="editForm">
-    <h2 id="editTitle">更新訂單</h2>
+    <h2 id="editTitle" tabindex="-1" autofocus style="outline:0">更新訂單</h2>
     <p class="muted small" id="editInfo"></p>
     <div class="grid">
+      <div><label for="eName">收件人姓名</label><input id="eName" maxlength="45" autocomplete="off"></div>
+      <div><label for="ePhone">電話</label><input id="ePhone" type="tel" maxlength="24" autocomplete="off"></div>
+      <div class="wide"><label for="eAddress">收件地址</label><input id="eAddress" maxlength="180" autocomplete="off"></div>
+      <div><label for="eProduct">客人訂的顆數</label><select id="eProduct"></select></div>
+      <div><label for="eQty">數量（箱）</label><input id="eQty" type="number" inputmode="numeric" min="1" max="99" step="1"></div>
+      <div class="wide"><label for="eNotes">客人備註</label><input id="eNotes" maxlength="400" autocomplete="off"></div>
       <div><label for="eStatus">訂單狀態</label><select id="eStatus"></select></div>
       <div><label for="ePayment">付款狀態</label><select id="ePayment"></select></div>
       <div><label for="eOwner">誰的客人</label><select id="eOwner"></select></div>
-      <div><label for="eAmount">應收金額</label><input id="eAmount" type="number" inputmode="numeric" min="0" max="9999999" step="1" placeholder="待定價"></div>
+      <div><label for="eAmount">應收金額</label><input id="eAmount" type="number" inputmode="numeric" min="0" max="9999999" step="1" placeholder="待定價"><p class="muted small" style="margin:.3rem 0 0">改顆數或箱數會自動重算；要自訂就直接改這裡。</p></div>
       <div><label for="eWish">希望到貨</label><select id="eWish"></select></div>
       <div><label for="eDeadline">最晚哪天要到</label><input id="eDeadline" type="date"></div>
       <div class="wide"><label for="eShipKind">實際出貨的顆數</label><select id="eShipKind"></select></div>
-      <div class="wide"><label for="eTracking">物流單號</label><input id="eTracking" maxlength="400"></div>
+      <div><label for="eRef">匯款末五碼</label><input id="eRef" inputmode="numeric" maxlength="5" autocomplete="off"></div>
+      <div><label for="eTracking">物流單號</label><input id="eTracking" maxlength="400"></div>
       <div class="wide"><label for="eFollow">追蹤備註</label><textarea id="eFollow" maxlength="400"></textarea></div>
     </div>
     <p class="notice" id="editNotice" role="alert"></p>
@@ -279,6 +297,9 @@ let moneyOwner = 'all';
 let prices = {};
 let pricesReady = false; // 讀到現有價格後才准儲存，避免空白蓋掉
 let pricesDirty = false; // 正在填寫時，同步不要蓋掉
+let payInfo = {};
+let payReady = false;
+let payDirty = false;
 let plan = null; // { rows, nonce, shipDate }
 
 /* ===== 工具 ===== */
@@ -318,11 +339,12 @@ async function sync() {
     const sheetOrders = fromApi(data);
     prices = Object.fromEntries((data.products || []).map(p => [p.key, p.price]));
     // 網頁先更新、Apps Script 還是舊版時提醒，避免以為功能壞掉
-    if (data.owners) $('backendNotice').textContent = '';
-    else notice($('backendNotice'), 'warn', 'Apps Script 還是舊版，排貨、收款歸屬與價格設定要等更新後才能用。');
+    if (data.payInfo) $('backendNotice').textContent = '';
+    else notice($('backendNotice'), 'warn', 'Apps Script 還是舊版，修改訂單內容和收款帳號要等更新後才能用。');
     if (data.season) $('priceTitle').textContent = `${data.season} 年價格（每箱，含運）`;
     pricesReady = Boolean(data.owners);
-    fillProductOptions(); fillPrices();
+    payReady = Boolean(data.payInfo); payInfo = data.payInfo || {};
+    fillProductOptions(); fillPrices(); fillPayInfo();
     const ids = new Set(sheetOrders.map(o => o.id));
     const localOnly = orders.filter(o => o.source !== 'sheet' && !ids.has(o.id));
     orders = [...sheetOrders, ...localOnly];
@@ -348,11 +370,28 @@ function showView(name) {
 function sorted() { return [...orders].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))); }
 
 function renderFilters() {
-  const defs = [['all', '全部'], ['open', '待出貨'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label])];
+  const defs = [['all', '全部'], ['open', '待出貨'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label]), ...(dups.size || filter === 'dup' ? [['dup', '可能重複']] : [])];
   $('filters').innerHTML = defs.map(([k, label]) => {
-    const n = k === 'all' ? orders.length : k === 'open' ? orders.filter(o => OPEN_STATUSES.includes(o.status)).length : orders.filter(o => o.status === k).length;
+    const n = k === 'dup' ? dups.size : k === 'all' ? orders.length : k === 'open' ? orders.filter(o => OPEN_STATUSES.includes(o.status)).length : orders.filter(o => o.status === k).length;
     return `<button type="button" class="chip" data-filter="${k}" aria-pressed="${filter === k}">${label} ${n}</button>`;
   }).join('');
+}
+
+// 待出貨訂單中可能重複的：訂單編號 → 類似的訂單
+let dups = new Map();
+function findDups() {
+  dups = new Map(orders.filter(isOpen).map(o => [o.id, similarOrders(orders, o)]).filter(([, same]) => same.length));
+}
+function dupTag(o) { return dups.has(o.id) ? `<span class="tag late">可能重複：另一筆 ${esc(dups.get(o.id).map(orderBrief).join('、'))}</span>` : ''; }
+
+function renderTodo() {
+  const pending = orders.filter(o => o.source === 'sheet' && o.status === 'pending');
+  const dated = pending.filter(o => o.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline));
+  // 兩筆都確認過就不再提醒，只留訂單上的標籤
+  const dupPending = pending.filter(o => dups.has(o.id));
+  $('todo').hidden = !pending.length;
+  $('todo').innerHTML = `<span>有 ${pending.length} 筆新訂單還沒確認${dated.length ? `，其中 ${dated.length} 筆有指定日期（最早 ${niceDate(dated[0].deadline)}前要到），確認後才會優先排` : ''}</span>
+    <button type="button" class="chip" data-todo="pending">去確認</button>${dupPending.length ? `<button type="button" class="chip" data-todo="dup">${dupPending.length} 筆可能重複</button>` : ''}`;
 }
 
 function renderOrders() {
@@ -360,11 +399,14 @@ function renderOrders() {
   const position = new Map(buildQueue(orders, today()).map((o, i) => [o.id, i + 1]));
   const q = $('search').value.trim().toLowerCase();
   // 看待出貨時照排隊順序，其他照最新訂單在前
-  const base = filter === 'open' ? sorted().sort((a, b) => (position.get(a.id) || 0) - (position.get(b.id) || 0)) : sorted();
+  const base = filter === 'open' ? sorted().sort((a, b) => (position.get(a.id) || 0) - (position.get(b.id) || 0))
+    // 待確認：有指定日期的先看；可能重複：同一支電話的排在一起
+    : filter === 'pending' ? sorted().sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9'))
+    : filter === 'dup' ? sorted().sort((a, b) => a.phone.localeCompare(b.phone)) : sorted();
   const list = base.filter(o => {
     if (ownerFilter !== 'all' && (o.owner || '') !== ownerFilter) return false;
-    const okStatus = filter === 'all' || (filter === 'open' ? OPEN_STATUSES.includes(o.status) : o.status === filter);
-    const text = [o.customerName, o.phone, o.address, o.id, ...(o.items || []).map(i => i.name)].join(' ').toLowerCase();
+    const okStatus = filter === 'dup' ? dups.has(o.id) : filter === 'all' || (filter === 'open' ? OPEN_STATUSES.includes(o.status) : o.status === filter);
+    const text = [o.customerName, o.phone, o.address, o.id, o.payRef, ...(o.items || []).map(i => i.name)].join(' ').toLowerCase();
     return okStatus && text.includes(q);
   });
   $('ordersEmpty').hidden = list.length > 0;
@@ -377,14 +419,14 @@ function renderOrders() {
         ${o.source === 'sheet' ? ownerTag(o) : ''}
         <span>${esc(o.id)}</span></div>
       <h3>${esc(o.customerName)}</h3>
-      <div class="meta">${position.has(o.id) ? `<span class="tag">排第 ${position.get(o.id)} 位</span>` : ''}${isPlanned(o) ? `<span class="tag owner">排定 ${niceDate(o.planDate)} 出貨</span>` : ''}${wishTags(o)}</div>
+      <div class="meta">${position.has(o.id) ? `<span class="tag">排第 ${position.get(o.id)} 位</span>` : ''}${isPlanned(o) ? `<span class="tag owner">排定 ${niceDate(o.planDate)} 出貨</span>` : ''}${wishTags(o)}${dupTag(o)}</div>
       <dl>
         <dt>訂購</dt><dd>${items}</dd>
         <dt>電話</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd>
         <dt>地址</dt><dd>${esc(o.address)}</dd>
         <dt>日期</dt><dd>${esc(fmtDate(o.createdAt))}</dd>
         ${o.shipKind && o.shipKind !== o.kind ? `<dt>實出</dt><dd>${esc(kindShort(o.shipKind))}</dd>` : ''}
-        <dt>付款</dt><dd>${esc(o.paymentStatus || o.payment || '未填')}</dd>
+        <dt>付款</dt><dd>${esc(o.paymentStatus || o.payment || '未填')}${o.payRef ? `（末五碼 ${esc(o.payRef)}）` : ''}</dd>
         ${o.trackingNo ? `<dt>物流</dt><dd>${esc(o.trackingNo)}</dd>` : ''}
         ${o.notes ? `<dt>備註</dt><dd>${esc(o.notes)}</dd>` : ''}
         ${o.followUpNotes ? `<dt>追蹤</dt><dd>${esc(o.followUpNotes)}</dd>` : ''}
@@ -440,6 +482,7 @@ function renderStats() {
 }
 
 function render() {
+  findDups(); renderTodo();
   renderOrders();
   if (!$('view-stats').hidden) renderStats();
   if (!$('view-ship').hidden) renderShip();
@@ -481,7 +524,7 @@ function renderPlan() {
     return `<div class="prow" data-i="${i}">
       <input type="checkbox" data-f="checked" ${r.checked ? 'checked' : ''} aria-label="排入 ${esc(o.customerName)}">
       <div><strong>${i + 1}. ${esc(o.customerName)}</strong> 訂 ${esc(ordered)} ${o.quantity} 箱
-        <div class="meta">${ownerTag(o)} ${wishTags(o)} ${o.status === 'pending' ? '<span class="tag">還沒確認</span>' : ''} ${o.deadline && o.deadline < plan.arriveDate ? '<span class="tag late">這天到貨已超過期限</span>' : ''}</div>
+        <div class="meta">${ownerTag(o)} ${wishTags(o)} ${dupTag(o)} ${o.status === 'pending' ? '<span class="tag">還沒確認</span>' : ''} ${o.deadline && o.deadline < plan.arriveDate ? '<span class="tag late">這天到貨已超過期限</span>' : ''}</div>
         ${o.notes ? `<div class="small muted">備註：${esc(o.notes)}</div>` : ''}
         ${r.reason && !r.checked ? `<div class="why">${esc(r.reason)}</div>` : ''}</div>
       <div class="pick"><select data-f="kind" aria-label="出貨顆數"><option value="">選顆數</option>${KINDS.map(k => `<option value="${k.key}" ${r.kind === k.key ? 'selected' : ''}>${k.short}</option>`).join('')}</select>
@@ -544,10 +587,13 @@ function renderMoney() {
   }).join('');
   const list = unpaid.filter(o => moneyOwner === 'all' || (o.owner || '') === moneyOwner).sort((a, b) => a.shipDate.localeCompare(b.shipDate));
   const total = list.reduce((s, o) => s + orderTotal(o), 0);
-  $('moneyList').innerHTML = list.length ? `<h3>共 ${money(total)}</h3>` + list.map(o => `<div class="rowline" data-id="${esc(o.id)}">
+  const asked = getAsked();
+  keepInputs($('moneyList'), () => { $('moneyList').innerHTML = list.length ? `<h3>共 ${money(total)}</h3>` + list.map(o => `<div class="rowline" data-id="${esc(o.id)}">
       <span><strong>${esc(o.customerName)}</strong> ${esc(kindShort(o.shipKind || o.kind) || o.items[0].name)} ${o.quantity} 箱 <b>${amountText(o)}</b><br>
       <span class="muted small">${ownerTag(o)} ${shippedAgo(o)} <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></span></span>
-      <button type="button" class="btn primary" data-act="paid">已收款</button></div>`).join('') : '<p class="muted">沒有未收款的訂單。</p>';
+      <span class="pay">${o.paymentStatus === '貨到付款' ? '<span class="tag">貨到付款</span>' : `<button type="button" class="btn" data-act="ask">複製收款訊息</button>${asked[o.id] ? `<span class="muted small">${niceDate(asked[o.id])}複製過</span>` : ''}`}
+      <input data-ref="${esc(o.id)}" inputmode="numeric" maxlength="5" value="${esc(o.payRef)}" placeholder="末五碼" aria-label="${esc(o.customerName)}的匯款末五碼">
+      <button type="button" class="btn primary" data-act="paid">已收款</button></span></div>`).join('') : '<p class="muted">沒有未收款的訂單。</p>'; });
 }
 function shippedAgo(o) {
   if (!o.shipDate) return '已出貨';
@@ -563,8 +609,8 @@ async function updateOrder(id, fields) {
     const sheetFields = { ...fields };
     if (fields.status) sheetFields.status = STATUS[fields.status].sheet;
     await api({ action: 'updateOrder', id, fields: sheetFields });
-    // 改顆數、移出名單會連動金額，直接讀回試算表的結果
-    if ('shipKind' in fields || 'planDate' in fields) { await sync(); return; }
+    // 改顆數、箱數、移出名單會連動金額，直接讀回試算表的結果
+    if (['shipKind', 'planDate', 'name', 'phone', 'address', 'product', 'quantity'].some(k => k in fields)) { await sync(); return; }
   }
   Object.assign(o, fields);
   if (fields.status === 'shipped' && !o.shipDate) o.shipDate = today();
@@ -582,8 +628,11 @@ function openEdit(id) {
   const pay = o.paymentStatus || '未付款';
   $('ePayment').innerHTML = [...new Set([...PAYMENTS, pay])].map(p => `<option ${p === pay ? 'selected' : ''}>${esc(p)}</option>`).join('');
   const sheet = o.source === 'sheet';
-  ['eOwner', 'eAmount', 'eWish', 'eDeadline', 'eShipKind'].forEach(k => { $(k).parentElement.hidden = !sheet; });
+  ['eName', 'ePhone', 'eAddress', 'eProduct', 'eQty', 'eNotes', 'eRef', 'eOwner', 'eAmount', 'eWish', 'eDeadline', 'eShipKind'].forEach(k => { $(k).parentElement.hidden = !sheet; });
   $('eOwner').innerHTML = ownerOptions(o.owner);
+  $('eName').value = o.customerName; $('ePhone').value = o.phone; $('eAddress').value = o.address;
+  $('eProduct').innerHTML = (o.kind ? '' : `<option value="">${esc(o.items?.[0]?.name || '')}（舊規格）</option>`) + PRODUCTS.map(p => `<option value="${p.key}" ${o.kind === p.key ? 'selected' : ''}>${esc(p.short)}</option>`).join('');
+  $('eQty').value = o.quantity || ''; $('eNotes').value = o.notes || ''; $('eRef').value = o.payRef || '';
   $('eAmount').value = o.amount || '';
   $('eWish').innerHTML = WISHES.map(w => `<option ${w === o.wish ? 'selected' : ''}>${w}</option>`).join('');
   $('eDeadline').value = o.deadline || '';
@@ -624,6 +673,23 @@ async function savePrices(ev) {
   } catch (e) { notice(n, 'err', '儲存失敗：' + e.message); }
 }
 
+function fillPayInfo(force) {
+  if (payDirty && !force) return;
+  payDirty = false;
+  Object.keys(OWNERS).forEach(k => { $('pay-' + k).value = payInfo[k] || ''; });
+}
+async function savePayInfo(ev) {
+  ev.preventDefault();
+  const n = $('payNotice');
+  if (!payReady) { notice(n, 'err', '請先完成下方的試算表同步，再填收款帳號。'); return; }
+  notice(n, 'warn', '儲存中…');
+  try {
+    const r = await api({ action: 'setPayInfo', payInfo: Object.fromEntries(Object.keys(OWNERS).map(k => [k, $('pay-' + k).value])) });
+    payInfo = r.payInfo; fillPayInfo(true);
+    notice(n, 'ok', '已儲存收款帳號。');
+  } catch (e) { notice(n, 'err', '儲存失敗：' + e.message); }
+}
+
 function updateNewTotal() {
   const k = $('nProduct').value;
   const q = Number($('nQty').value) || 0;
@@ -641,6 +707,8 @@ async function submitNewOrder(ev) {
     owner: $('nOwner').value, wish: $('nWish').value, deadline: $('nDeadline').value, orderedOn: $('nOrderedOn').value,
     nonce: form.dataset.nonce ||= uuid()
   };
+  const warning = duplicateWarning(orders, { customerName: order.name, phone: order.phone, address: order.address, createdAt: order.orderedOn });
+  if (warning && !confirm(warning)) { notice($('newNotice'), 'warn', '沒有新增。'); return; }
   $('newSubmit').disabled = true; notice($('newNotice'), 'warn', '寫入中…');
   try {
     const r = await api({ action: 'addOrder', order });
@@ -671,10 +739,10 @@ function exportCSV() {
   const scope = $('csvScope').value;
   const data = sorted().filter(o => scope === 'all' || OPEN_STATUSES.includes(o.status));
   if (!data.length) { toast('沒有可匯出的訂單'); return; }
-  const head = ['訂單編號', '來源', '訂購日期', '姓名', '電話', '地址', '訂購內容', '應收金額', '訂單狀態', '付款狀態', '物流單號', '備註', '歸屬', '希望到貨', '指定日期前到', '預定出貨日', '實際出貨規格', '出貨日期'];
+  const head = ['訂單編號', '來源', '訂購日期', '姓名', '電話', '地址', '訂購內容', '應收金額', '訂單狀態', '付款狀態', '物流單號', '備註', '歸屬', '希望到貨', '指定日期前到', '預定出貨日', '實際出貨規格', '出貨日期', '收款日期', '匯款末五碼'];
   const rows = data.map(o => [o.id, o.source === 'sheet' ? '試算表' : '本機', fmtDate(o.createdAt), o.customerName, o.phone, o.address,
     (o.items || []).map(i => `${i.name}×${i.quantity}${i.unit || '箱'}`).join('；'), orderTotal(o), STATUS[o.status]?.label, o.paymentStatus || o.payment || '', o.trackingNo || '', o.notes || '',
-    o.owner || '', o.wish || '', o.deadline || '', o.planDate || '', kindShort(o.shipKind), o.shipDate || '']);
+    o.owner || '', o.wish || '', o.deadline || '', o.planDate || '', kindShort(o.shipKind), o.shipDate || '', o.paidDate || '', o.payRef || '']);
   download('﻿' + [head, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv;charset=utf-8', `芒果訂單_${scope === 'all' ? '全部' : '待出貨'}_${today()}.csv`);
   toast(`已匯出 ${data.length} 筆`);
 }
@@ -703,6 +771,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const numbers = (prefix, hint) => KINDS.map(k => `<div><label for="${prefix}-${k.key}">${k.short}</label><input id="${prefix}-${k.key}" type="number" inputmode="numeric" min="0" step="1">${hint ? `<small id="need-${k.key}"></small>` : ''}</div>`).join('');
   $('stockInputs').innerHTML = numbers('stock', true);
   $('priceInputs').innerHTML = numbers('price', false);
+  $('payInputs').innerHTML = Object.entries(OWNERS).map(([k, n]) => `<div><label for="pay-${k}">${esc(n)}</label><textarea id="pay-${k}" maxlength="200"></textarea></div>`).join('');
   fillProductOptions();
   $('ownerFilter').innerHTML = '<option value="all">全部人的客人</option>' + Object.values(OWNERS).map(n => `<option>${esc(n)}</option>`).join('') + '<option value="">未指定</option>';
   $('nOwner').innerHTML = '<option value="">請選擇</option>' + Object.entries(OWNERS).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
@@ -721,6 +790,9 @@ document.addEventListener('DOMContentLoaded', () => {
     toast(await copyText(b.previousElementSibling.value) ? '已複製連結' : '無法自動複製，請長按連結複製');
   });
   $('priceForm').addEventListener('submit', savePrices);
+  $('payForm').addEventListener('submit', savePayInfo);
+  $('payInputs').addEventListener('input', () => { payDirty = true; });
+  $('todo').addEventListener('click', e => { const b = e.target.closest('[data-todo]'); if (b) { filter = b.dataset.todo; ownerFilter = $('ownerFilter').value = 'all'; $('search').value = ''; showView('orders'); } });
   $('priceInputs').addEventListener('input', () => { pricesDirty = true; });
 
   $('suggestButton').addEventListener('click', suggest);
@@ -754,14 +826,23 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       if (b.dataset.act === 'unplan') await updateOrder(b.closest('[data-id]').dataset.id, { planDate: '' });
       else { await api({ action: 'updateOrders', ids: list.map(o => o.id), fields: { status: STATUS.shipped.sheet } }); await sync(); }
-      toast(b.dataset.act === 'unplan' ? '已移出，回到原本的順位' : `已標記 ${list.length} 筆出貨`);
+      toast(b.dataset.act === 'unplan' ? '已移出，回到原本的順位' : `已標記 ${list.length} 筆出貨，可到「收款」複製收款訊息`);
     } catch (err) { toast('更新失敗：' + err.message); b.disabled = false; }
   });
   $('moneyFilters').addEventListener('click', e => { const b = e.target.closest('[data-owner]'); if (b) { moneyOwner = b.dataset.owner; renderMoney(); } });
   $('moneyList').addEventListener('click', async e => {
-    const b = e.target.closest('[data-act=paid]'); if (!b) return;
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const row = b.closest('[data-id]');
+    if (b.dataset.act === 'ask') {
+      const m = paymentMessage(orders.find(o => o.id === row.dataset.id), payInfo);
+      if (m.error) return toast(m.error);
+      if (await copyText(m.text)) { markAsked(row.dataset.id); renderMoney(); return toast('已複製，可以貼給客人'); }
+      row.append(Object.assign(document.createElement('pre'), { className: 'line', textContent: m.text })); return toast('無法自動複製，請長按下方文字複製');
+    }
+    const payRef = row.querySelector('[data-ref]').value.trim();
+    if (!/^\d{0,5}$/.test(payRef)) return toast('末五碼請填數字');
     b.disabled = true;
-    try { await updateOrder(b.closest('[data-id]').dataset.id, { paymentStatus: '已付款' }); toast('已標記收款'); }
+    try { await updateOrder(row.dataset.id, { paymentStatus: '已付款', payRef }); toast('已標記收款'); }
     catch (err) { toast('更新失敗：' + err.message); b.disabled = false; }
   });
   $('search').addEventListener('input', renderOrders);
@@ -781,12 +862,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const fields = { status: $('eStatus').value, paymentStatus: $('ePayment').value, trackingNo: $('eTracking').value.trim(), followUpNotes: $('eFollow').value.trim() };
     const o = orders.find(x => x.id === editingId);
     if (o.source === 'sheet') {
-      const extra = { owner: $('eOwner').value, wish: $('eWish').value, deadline: $('eDeadline').value, shipKind: $('eShipKind').value, amount: Number($('eAmount').value) || '' };
+      const extra = { owner: $('eOwner').value, wish: $('eWish').value, deadline: $('eDeadline').value, shipKind: $('eShipKind').value, amount: Number($('eAmount').value) || '',
+        phone: $('ePhone').value.trim(), address: $('eAddress').value.trim(), quantity: $('eQty').value, notes: $('eNotes').value.trim(), payRef: $('eRef').value.trim() };
       // 只送有改的欄位：沒動金額時，改顆數才會自動重算
       Object.keys(extra).forEach(k => { if (String(extra[k]) !== String(o[k] || '')) fields[k] = extra[k]; });
+      if ($('eName').value.trim() !== o.customerName) fields.name = $('eName').value.trim();
+      if ($('eProduct').value !== o.kind) fields.product = $('eProduct').value;
     }
     $('eSave').disabled = true;
-    try { await updateOrder(editingId, fields); $('editDialog').close(); toast('已儲存'); }
+    try { await updateOrder(editingId, fields); $('editDialog').close(); toast(isPlanned(o) && ('product' in fields || 'quantity' in fields || 'shipKind' in fields) ? `已儲存。這筆已排定 ${niceDate(o.planDate)} 出貨，請重新複製名單` : '已儲存'); }
     catch (err) { notice($('editNotice'), 'err', '儲存失敗：' + err.message); }
     finally { $('eSave').disabled = false; }
   });

@@ -132,7 +132,7 @@ test('API：拒絕不支援的狀態與不存在的訂單', () => {
   const { id } = gas.submitOrder(good());
   assert.match(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { status: '亂填' } }).error, /不支援/);
   assert.match(post(gas, { action: 'updateOrder', token: 'secret-token', id: 'MT-NONE', fields: { status: '已送達' } }).error, /找不到/);
-  assert.match(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { name: '改名' } }).error, /沒有可更新/);
+  assert.match(post(gas, { action: 'updateOrder', token: 'secret-token', id, fields: { id: '改編號' } }).error, /沒有可更新/);
 });
 
 test('舊版 GET API 仍可用', () => {
@@ -201,9 +201,9 @@ test('送單：記下歸屬、希望到貨、指定日期；不認得的歸屬�
 test('試算表缺少新欄位時自動補在最右邊，原欄位不動', () => {
   const { sheet, gas } = setup();
   gas.submitOrder(good());
-  assert.deepEqual(sheet.data[0], [...HEADERS, '訂單歸屬', '希望到貨', '指定日期前到', '預定出貨日', '出貨規格']);
+  assert.deepEqual(sheet.data[0], [...HEADERS, '訂單歸屬', '希望到貨', '指定日期前到', '預定出貨日', '出貨規格', '匯款末五碼']);
   gas.submitOrder(good());
-  assert.equal(sheet.data[0].length, HEADERS.length + 5);
+  assert.equal(sheet.data[0].length, HEADERS.length + 6);
 });
 
 test('專屬連結：只接受已知的歸屬代碼', () => {
@@ -326,4 +326,53 @@ test('改實際出貨顆數會重算金額；同時手動填金額則以手動�
   assert.equal(cell(sheet, 1, '應收金額'), 3000);
   call(gas, { action: 'updateOrder', id, fields: { shipKind: 'k18', amount: 2222 } });
   assert.equal(cell(sheet, 1, '應收金額'), 2222);
+});
+
+test('修改訂單內容：姓名、電話、地址、備註，錯誤資料不寫入', () => {
+  const { sheet, gas } = setup();
+  const id = gas.submitOrder(good()).id;
+  const r = call(gas, { action: 'updateOrder', id, fields: { name: '王大明', phone: '0987-654-321', address: '台南市東區裕農路200號', notes: '=1+1' } });
+  assert.equal(r.ok, true);
+  assert.deepEqual(['姓名', '電話', '地址', '備註', '應收金額'].map(n => cell(sheet, 1, n)), ['王大明', '0987654321', '台南市東區裕農路200號', "'=1+1", 2600]);
+  for (const [fields, msg] of [[{ phone: '123' }, /電話/], [{ address: '高雄' }, /地址/], [{ quantity: 0 }, /1 至 99/], [{ product: '5jin' }, /規格/], [{ name: '' }, /姓名/], [{ payRef: '12a' }, /末五碼/]]) {
+    assert.match(call(gas, { action: 'updateOrder', id, fields: { notes: '不該寫入', ...fields } }).error, msg);
+  }
+  assert.equal(cell(sheet, 1, '備註'), "'=1+1");
+});
+
+test('修改箱數沿用原單價；修改顆數用當年度價格；手動金額優先', () => {
+  const { sheet, gas } = setup();
+  const id = gas.submitOrder(good()).id;
+  const amount = () => cell(sheet, 1, '應收金額');
+  call(gas, { action: 'updateOrder', id, fields: { amount: 2400 } });
+  call(gas, { action: 'updateOrder', id, fields: { quantity: '3' } });
+  assert.deepEqual([cell(sheet, 1, '數量'), amount()], [3, 3600]);
+  call(gas, { action: 'updateOrder', id, fields: { product: 'k12' } });
+  assert.deepEqual([cell(sheet, 1, '訂購產品形式'), amount()], ['愛文芒果｜10斤裝 12顆', 4500]);
+  call(gas, { action: 'updateOrder', id, fields: { product: 'k18', quantity: 1, amount: 999 } });
+  assert.equal(amount(), 999);
+  call(gas, { action: 'updateOrder', id, fields: { product: 'any' } });
+  assert.equal(amount(), '');
+});
+
+test('已排定的訂單改訂購顆數：出貨規格跟著改；店家換過的不動', () => {
+  const { sheet, gas } = setup();
+  const [a, b] = [gas.submitOrder(good()).id, gas.submitOrder(good()).id];
+  assert.equal(call(gas, { action: 'planShipment', planDate: '2027-05-20', nonce: nonce(), items: [{ id: a, kind: 'k15', qty: 2 }, { id: b, kind: 'k18', qty: 2 }] }).ok, true);
+  call(gas, { action: 'updateOrders', ids: [a, b], fields: { product: 'k12' } });
+  assert.deepEqual([1, 2].map(r => cell(sheet, r, '出貨規格')), ['愛文芒果｜10斤裝 12顆', '愛文芒果｜10斤裝 18顆']);
+  assert.deepEqual([1, 2].map(r => cell(sheet, r, '應收金額')), [3000, 2400]);
+});
+
+test('收款帳號與末五碼：存取需密碼、保留開頭的 0、欄位自動補上', () => {
+  const { sheet, gas } = setup();
+  const id = gas.submitOrder(good()).id;
+  assert.equal(post(gas, { action: 'setPayInfo', token: 'bad', payInfo: { dad: 'x' } }).ok, false);
+  assert.equal(call(gas, { action: 'setPayInfo', payInfo: { dad: ' 測試銀行 000-111 ' } }).ok, true);
+  assert.match(call(gas, { action: 'setPayInfo', payInfo: { mom: 'x'.repeat(201) } }).error, /媽媽.*200/);
+  call(gas, { action: 'updateOrder', id, fields: { paymentStatus: '已付款', payRef: '01234' } });
+  assert.equal(cell(sheet, 1, '匯款末五碼'), '01234');
+  const r = call(gas, { action: 'orders' });
+  assert.deepEqual(r.payInfo, { dad: '測試銀行 000-111', mom: '', jiaren: '' });
+  assert.equal(r.orders[0].payRef, '01234');
 });

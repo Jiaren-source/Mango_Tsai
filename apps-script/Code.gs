@@ -8,6 +8,7 @@
  *   ORDER_SHEET_ID    私人訂單試算表 ID（公開 repo 不放 ID）
  *   ORDERS_API_TOKEN  訂單管理中心（admin.html）用的同步密碼，自訂長字串
  *   MANGO_PRICES      各年度價格，由訂單管理中心「設定」頁寫入，不需手動填
+ *   PAY_INFO          各人的收款帳號文字，由訂單管理中心「設定」頁寫入，不需手動填
  *   NOTIFY_EMAIL      （選填）新訂單通知信收件人，多人用逗號分隔；未設定則寄給擁有者
  *
  * 新訂單通知信：第一次使用或寄不出信時，在編輯器上方選 testOrderEmail →「執行」，
@@ -26,6 +27,7 @@
  *        action=updateOrders ids=[…], fields={…}       一次更新多筆（例如整批標記已出貨）
  *        action=planShipment planDate, nonce, items=[{id, kind, qty}]  確認出貨名單（可分批）
  *        action=setPrices    prices={k12: 1200, …}, recalc             設定當年度價格
+ *        action=setPayInfo   payInfo={dad: '…', …}                     設定各人的收款帳號
  *   4. GET  /exec?action=orders|setStatus&token=…  舊版相容（建議改用 POST）
  */
 
@@ -34,7 +36,7 @@ const MANGO_TAB = '訂單明細';
 const MANGO_HEADERS = ['訂單編號','訂購日期','姓名','電話','地址','訂購產品形式','數量','備註','訂單狀態','付款狀態','出貨日期','物流單號','追蹤備註'];
 const MANGO_AMOUNT_HEADER = '應收金額';
 // 排隊與出貨用的欄位；試算表沒有時，第一次寫入會自動加在最右邊
-const EXTRA_HEADERS = ['訂單歸屬', '希望到貨', '指定日期前到', '預定出貨日', '出貨規格'];
+const EXTRA_HEADERS = ['訂單歸屬', '希望到貨', '指定日期前到', '預定出貨日', '出貨規格', '匯款末五碼'];
 
 // 只賣 10 斤裝，依每箱顆數分規格。name 會寫進試算表，請勿更改。
 // 價格每年不同，不寫在程式裡：由訂單管理中心「設定」頁填寫。
@@ -64,12 +66,14 @@ const ORDERS_COLUMN_MAP = {
   '訂購產品形式': 'product', '數量': 'quantity', '備註': 'notes', '訂單狀態': 'status',
   '付款狀態': 'paymentStatus', '出貨日期': 'shipDate', '物流單號': 'trackingNo', '追蹤備註': 'followUpNotes',
   '應收金額': 'amount', '收款日期': 'paidDate', '下次追蹤日期': 'nextFollowUp',
-  '訂單歸屬': 'owner', '希望到貨': 'wish', '指定日期前到': 'deadline', '預定出貨日': 'planDate', '出貨規格': 'shipKind'
+  '訂單歸屬': 'owner', '希望到貨': 'wish', '指定日期前到': 'deadline', '預定出貨日': 'planDate', '出貨規格': 'shipKind',
+  '匯款末五碼': 'payRef'
 };
 // updateOrder 可修改的欄位 → 試算表欄名
 const EDITABLE_FIELDS = {
   status: '訂單狀態', paymentStatus: '付款狀態', trackingNo: '物流單號', followUpNotes: '追蹤備註', amount: '應收金額',
-  owner: '訂單歸屬', wish: '希望到貨', deadline: '指定日期前到', planDate: '預定出貨日', shipKind: '出貨規格'
+  owner: '訂單歸屬', wish: '希望到貨', deadline: '指定日期前到', planDate: '預定出貨日', shipKind: '出貨規格',
+  payRef: '匯款末五碼', name: '姓名', phone: '電話', address: '地址', product: '訂購產品形式', quantity: '數量', notes: '備註'
 };
 const OPEN_STATUSES = ['待確認', CONFIRMED_STATUS];
 const UNPAID_STATUSES = ['未付款', '貨到付款'];
@@ -187,6 +191,33 @@ function kindOfRow_(t, row) {
   return kindByName_(row[t.col('出貨規格')]) || kindByName_(row[t.col('訂購產品形式')]);
 }
 
+/* ========== 收款帳號（公開 repo 不放帳號，存在指令碼屬性） ========== */
+function payInfo_() {
+  let saved = {};
+  try { saved = JSON.parse(PropertiesService.getScriptProperties().getProperty('PAY_INFO') || '{}') || {}; } catch (_) { /* 視為未設定 */ }
+  const out = {};
+  Object.keys(OWNERS).forEach(k => { out[k] = String(saved[k] || ''); });
+  return out;
+}
+
+function setPayInfo_(input) {
+  if (!input || typeof input !== 'object') return { ok: false, error: '沒有收款帳號資料' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const info = payInfo_();
+    for (const k of Object.keys(OWNERS)) {
+      if (!Object.prototype.hasOwnProperty.call(input, k)) continue;
+      if (typeof input[k] !== 'string' || input[k].length > 200) return { ok: false, error: OWNERS[k] + ' 的收款帳號請控制在 200 字內' };
+      info[k] = input[k].trim();
+    }
+    PropertiesService.getScriptProperties().setProperty('PAY_INFO', JSON.stringify(info));
+    return { ok: true, payInfo: info };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* ========== 客戶送單 ========== */
 // Public callback. Only returns a receipt number; never returns order fields.
 function submitOrder(data) {
@@ -238,7 +269,7 @@ function handleApi_(body) {
     if (!body || body.token !== token) return { ok: false, error: '同步密碼錯誤' };
     switch (body.action) {
       case 'orders':
-        return { ok: true, orders: readOrders_(), products: productList_(), season: seasonOf_(today_()), owners: OWNERS };
+        return { ok: true, orders: readOrders_(), products: productList_(), season: seasonOf_(today_()), owners: OWNERS, payInfo: payInfo_() };
       case 'addOrder': {
         const order = validateOrder_(body.order, { requireConsent: false });
         const result = appendOrder_(order, { rateLimit: false, status: CONFIRMED_STATUS });
@@ -253,6 +284,8 @@ function handleApi_(body) {
         return planShipment_(body);
       case 'setPrices':
         return setPrices_(body.prices, body.recalc);
+      case 'setPayInfo':
+        return setPayInfo_(body.payInfo);
       default:
         return { ok: false, error: '未知的 action' };
     }
@@ -381,6 +414,17 @@ function checkFields_(fields) {
   if (has('wish') && WISHES.indexOf(fields.wish) < 0) return '不支援的到貨時間：' + fields.wish;
   if (has('shipKind') && fields.shipKind !== '' && realKinds_().indexOf(fields.shipKind) < 0) return '不支援的出貨規格：' + fields.shipKind;
   if (has('amount') && !/^\d{0,7}$/.test(String(fields.amount))) return '應收金額請填整數';
+  if (has('product') && !Object.prototype.hasOwnProperty.call(MANGO_PRODUCTS, String(fields.product))) return '不支援的訂購規格：' + fields.product;
+  if (has('payRef') && !/^\d{0,5}$/.test(String(fields.payRef))) return '匯款末五碼請填 5 碼以內的數字';
+  try {
+    if (has('name')) cleanName_(fields.name);
+    if (has('phone')) cleanPhone_(fields.phone);
+    if (has('address')) cleanAddress_(fields.address);
+    if (has('quantity')) cleanQuantity_(fields.quantity);
+    if (has('notes')) cleanNotes_(fields.notes);
+  } catch (err) {
+    return err.message;
+  }
   for (const k of ['deadline', 'planDate']) {
     if (has(k) && fields[k] !== '' && !parseYmd_(fields[k])) return '日期格式錯誤';
   }
@@ -429,6 +473,13 @@ function updateRow_(t, r, keys, fields) {
     else if (k === 'wish') text(name, v === '不指定' ? '' : v);
     else if (k === 'shipKind') text(name, v ? MANGO_PRODUCTS[v].name : '');
     else if (k === 'deadline' || k === 'planDate') text(name, v ? parseYmd_(v) : '');
+    else if (k === 'product') put(name, MANGO_PRODUCTS[v].name);
+    else if (k === 'quantity') put(name, cleanQuantity_(v));
+    else if (k === 'name') text(name, cleanName_(v));
+    else if (k === 'phone') text(name, cleanPhone_(v));
+    else if (k === 'address') text(name, cleanAddress_(v));
+    else if (k === 'notes') text(name, cleanNotes_(v));
+    else if (k === 'payRef') text(name, String(v));
     else text(name, v);
   });
   // 出貨日期、收款日期跟著狀態走；按錯改回來時一併清掉
@@ -439,13 +490,27 @@ function updateRow_(t, r, keys, fields) {
   // 移出出貨名單：規格恢復成客人原本訂的
   const clearPlan = fields.planDate === '' && !('shipKind' in fields);
   if (clearPlan && before[t.col('出貨規格')]) text('出貨規格', '');
-  // 實際規格改變時重算金額（這次有手動填金額則以手動為準）
-  if (!('amount' in fields) && (clearPlan || 'shipKind' in fields)) {
-    const ordered = kindByName_(before[t.col('訂購產品形式')]);
-    const oldKind = kindByName_(before[t.col('出貨規格')]) || ordered;
-    const newKind = (clearPlan ? '' : fields.shipKind) || ordered;
-    if (oldKind !== newKind) {
-      put(MANGO_AMOUNT_HEADER, autoAmount_(newKind, Number(before[t.col('數量')]), seasonOf_(before[t.col('訂購日期')])));
+  const oldOrdered = kindByName_(before[t.col('訂購產品形式')]);
+  const oldShip = kindByName_(before[t.col('出貨規格')]);
+  const ordered = 'product' in fields ? fields.product : oldOrdered;
+  let ship = clearPlan ? '' : 'shipKind' in fields ? fields.shipKind : oldShip;
+  // 已排定的訂單，客人改訂別種顆數時，要出的規格也跟著改（店家刻意換過規格的不動）
+  if ('product' in fields && !('shipKind' in fields) && ship && oldShip === oldOrdered && ordered !== ANY_KIND) {
+    ship = ordered;
+    text('出貨規格', MANGO_PRODUCTS[ship].name);
+  }
+  // 規格或箱數改變時重算金額（這次有手動填金額則以手動為準）
+  if (!('amount' in fields)) {
+    const oldQty = Number(before[t.col('數量')]);
+    const qty = 'quantity' in fields ? cleanQuantity_(fields.quantity) : oldQty;
+    const kind = ship || ordered;
+    const season = seasonOf_(before[t.col('訂購日期')]);
+    if (kind !== (oldShip || oldOrdered)) {
+      put(MANGO_AMOUNT_HEADER, autoAmount_(kind, qty, season));
+    } else if (qty !== oldQty) {
+      // 沿用這筆原本的單價，之前手動給的優惠才不會不見
+      const amount = Number(before[t.col(MANGO_AMOUNT_HEADER)].replace(/[^\d.]/g, '')) || 0;
+      put(MANGO_AMOUNT_HEADER, amount && oldQty ? Math.round(amount * qty / oldQty) : autoAmount_(kind, qty, season));
     }
   }
 }
@@ -562,18 +627,40 @@ function isTestOrder_(order) {
   return order.name === TEST_NAME;
 }
 
+// 客人送單、代客下單、管理中心修改共用同一套檢查
+function cleanName_(v) {
+  return field_(v, 2, 45, '請輸入收件人姓名。');
+}
+
+function cleanPhone_(v) {
+  const phone = field_(v, 8, 24, '請輸入聯絡電話。').normalize('NFKC').replace(/[\s-]/g, '');
+  if (!/^0[0-9]{7,10}$/.test(phone)) throw new Error('請輸入有效的台灣手機或市話（含區碼）。');
+  return phone;
+}
+
+function cleanAddress_(v) {
+  return field_(v, 8, 180, '請填寫完整收件地址（含縣市、區或鄉鎮及門牌）。');
+}
+
+function cleanQuantity_(v) {
+  if ((typeof v !== 'string' && typeof v !== 'number') || !/^[1-9]\d?$/.test(String(v))) throw new Error('請填寫 1 至 99 箱的整數數量。');
+  return Number(v);
+}
+
+function cleanNotes_(v) {
+  return field_(v || '', 0, 400, '備註請控制在 400 字內。');
+}
+
 function validateOrder_(p, opts) {
   if (!p || typeof p !== 'object' || Array.isArray(p) || p.website) throw new Error('訂購資料格式錯誤，請重新整理頁面。');
   if (opts.requireConsent && p.consent !== true) throw new Error('請勾選同意訂購資料使用說明後再送出。');
-  const name = field_(p.name, 2, 45, '請輸入收件人姓名。');
-  const phone = field_(p.phone, 8, 24, '請輸入聯絡電話。').normalize('NFKC').replace(/[\s-]/g, '');
-  if (!/^0[0-9]{7,10}$/.test(phone)) throw new Error('請輸入有效的台灣手機或市話（含區碼）。');
-  const address = field_(p.address, 8, 180, '請填寫完整收件地址（含縣市、區或鄉鎮及門牌）。');
+  const name = cleanName_(p.name);
+  const phone = cleanPhone_(p.phone);
+  const address = cleanAddress_(p.address);
   const product = p.product;
   if (typeof product !== 'string' || !Object.prototype.hasOwnProperty.call(MANGO_PRODUCTS, product)) throw new Error('請選擇訂購規格。');
-  const qty = String(p.quantity);
-  if ((typeof p.quantity !== 'string' && typeof p.quantity !== 'number') || !/^[1-9]\d?$/.test(qty)) throw new Error('請填寫 1 至 99 箱的整數數量。');
-  const notes = field_(p.notes || '', 0, 400, '備註請控制在 400 字內。');
+  const qty = cleanQuantity_(p.quantity);
+  const notes = cleanNotes_(p.notes);
   const nonce = p.nonce;
   if (typeof nonce !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nonce)) throw new Error('表單已失效，請重新整理頁面。');
   // 歸屬代碼不認得時當作未指定，不擋客人下單
@@ -590,7 +677,7 @@ function validateOrder_(p, opts) {
     if (d < today_()) orderedOn = new Date(d.replace(/\//g, '-') + 'T12:00:00+08:00');
   }
   return {
-    name: name, phone: phone, address: address, product: product, quantity: Number(qty), notes: notes, nonce: nonce,
+    name: name, phone: phone, address: address, product: product, quantity: qty, notes: notes, nonce: nonce,
     owner: owner, wish: wish, deadline: deadline, orderedOn: orderedOn
   };
 }

@@ -202,6 +202,20 @@ const server = http.createServer((req, res) => {
     await p2.close();
   });
 
+  await step('未確認訂單會提醒；填收款帳號', async () => {
+    await page.reload();
+    await page.waitForSelector('#todo:not([hidden])');
+    assert.match(await page.textContent('#todo'), /1 筆新訂單還沒確認/);
+    await page.click('nav.tabs button[data-view=settings]');
+    await page.waitForFunction(() => !document.getElementById('syncButton').disabled);
+    await page.fill('#pay-jiaren', '測試銀行 111-222'); await page.fill('#pay-dad', '爸爸測試帳號 333');
+    await page.click('#payForm button[type=submit]');
+    await page.waitForSelector('#payNotice.ok');
+    await page.click('#todo [data-todo=pending]');
+    assert.equal(await page.locator('.order').count(), 1);
+    await page.click('.chip[data-filter=all]');
+  });
+
   await step('按「確認訂單」→ 試算表狀態變已確認／待出貨', async () => {
     await page.reload();
     const card = page.locator(`.order[data-id="${customerId}"]`);
@@ -241,6 +255,41 @@ const server = http.createServer((req, res) => {
     const row = sheet.data.find(r => r[2] === '王小明');
     assert.ok(row, '試算表沒有代客訂單');
     assert.deepEqual([row[5], row[6], row[8], row[13]], ['愛文芒果｜10斤裝 15顆', 2, '已確認／待出貨', 2600]);
+  });
+
+  await step('重複下單會先提醒，取消就不新增', async () => {
+    const before = sheet.data.length;
+    await page.fill('#nName', '王小明'); await page.fill('#nPhone', '0912345678'); await page.fill('#nAddress', '高雄市三民區建工路10號');
+    await page.selectOption('#nProduct', 'k15');
+    let asked = '';
+    page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+    await page.click('#newSubmit');
+    await page.waitForSelector('#newNotice.warn');
+    assert.match(asked, /王小明 已經有訂單/);
+    assert.equal(sheet.data.length, before);
+  });
+
+  await step('編輯：直接改姓名、電話、地址、箱數、顆數，金額自動重算', async () => {
+    await page.click('nav.tabs button[data-view=orders]');
+    const card = page.locator('.order', { hasText: '王小明' });
+    const edit = async values => {
+      await card.locator('button[data-act=edit]').click();
+      for (const [k, v] of Object.entries(values)) k === '#eProduct' ? await page.selectOption(k, v) : await page.fill(k, v);
+      await page.click('#eSave');
+    };
+    const row = () => sheet.data.find(r => r[2] === '王小明');
+    await edit({ '#ePhone': '123' });
+    await page.waitForSelector('#editNotice.err');
+    await page.click('#eCancel');
+    await edit({ '#ePhone': '0922333444', '#eAddress': '台中市西區測試路9號', '#eQty': '3', '#eProduct': 'k12' });
+    await page.waitForFunction(() => !document.getElementById('editDialog').open);
+    assert.deepEqual([3, 4, 5, 6, 13].map(i => row()[i]), ['0922333444', '台中市西區測試路9號', '愛文芒果｜10斤裝 12顆', 3, 4500]);
+    await card.locator('button[data-act=edit]').click();
+    await page.screenshot({ path: path.join(SHOTS, '16-admin-edit.png') });
+    await page.click('#eCancel');
+    await edit({ '#eQty': '2', '#eProduct': 'k15' });
+    await page.waitForFunction(() => !document.getElementById('editDialog').open);
+    assert.equal(row()[13], 2600);
   });
 
   await step('訂單篩選與統計：待出貨 1 筆、備貨 15顆 2 箱', async () => {
@@ -289,12 +338,20 @@ const server = http.createServer((req, res) => {
   await step('大字簡易頁：設定 → 寄出 → 按錯復原 → 收錢 → 幫朋友下單', async () => {
     const m = await newPage({ width: 390, height: 844 });
     const p = m.page;
+    await m.ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const mk = o => gas.submitOrder({ name: '趙新單', phone: '0955666777', address: '高雄市鳳山區測試路5號', product: 'k18', quantity: '1', consent: true, nonce: require('crypto').randomUUID(), owner: 'dad', ...o }).id;
+    const fresh = mk({ deadline: '2027-06-10' }); mk({}); mk({ name: '媽媽客人', phone: '0955000111', owner: 'mom' });
     await p.goto(base + '/simple.html');
     await p.fill('#token', 'wrong'); await p.click('#setupForm button');
     await p.waitForSelector('#msg.err');
     await p.fill('#token', TOKEN); await p.click('#setupForm button');
     await p.waitForSelector('#shipList .card');
     await p.screenshot({ path: path.join(SHOTS, '9-simple-ship.png') });
+    const pend = await p.textContent('#pendingList');
+    assert.ok(pend.includes('2 筆') && pend.includes('可能重複') && !pend.includes('媽媽客人'), pend);
+    await p.locator(`#pendingList [data-id="${fresh}"] button`).click();
+    await p.waitForFunction(i => !document.querySelector(`#pendingList [data-id="${i}"]`), fresh);
+    assert.equal(cell(fresh, '訂單狀態'), '已確認／待出貨');
     const id = await p.locator('#shipList .card', { hasText: '陳大單' }).getAttribute('data-id');
     const ship = () => p.locator(`#shipList [data-id="${id}"] button`).click();
     await ship(); await p.waitForSelector('#undo:not([hidden])');
@@ -307,9 +364,15 @@ const server = http.createServer((req, res) => {
     const text = await p.textContent('#v-money');
     assert.ok(text.includes('陳大單') && text.includes('NT$2,600') && !text.includes('林小美'), text);
     await p.screenshot({ path: path.join(SHOTS, '10-simple-money.png') });
-    await p.locator(`#moneyList [data-id="${id}"] button`).click();
+    await p.locator(`#moneyList [data-id="${id}"] [data-act=ask]`).click();
+    await p.waitForFunction(() => document.getElementById('moneyList').textContent.includes('去 LINE 貼上'));
+    assert.ok((await p.evaluate(() => navigator.clipboard.readText())).includes('爸爸測試帳號 333'));
+    // 填到一半時重新讀取，不會清掉
+    await p.locator(`#moneyList [data-ref="${id}"]`).fill('01234');
+    await p.click('#refresh'); await p.waitForFunction(() => !document.getElementById('refresh').disabled);
+    await p.locator(`#moneyList [data-id="${id}"] [data-act=paid]`).click();
     await p.waitForFunction(() => document.getElementById('moneyList').textContent.includes('都收齊了'));
-    assert.equal(cell(id, '付款狀態'), '已付款');
+    assert.deepEqual([cell(id, '付款狀態'), cell(id, '匯款末五碼')], ['已付款', '01234']);
     await p.click('nav button[data-v=new]');
     await p.fill('#paste', '周阿姨 0933444555 屏東縣枋寮鄉中山路12號 12顆');
     await p.click('#fill'); await p.click('[data-step="1"]');
@@ -333,6 +396,10 @@ const server = http.createServer((req, res) => {
     const text = await page.textContent('#moneyList');
     assert.ok(text.includes('王小明') && !text.includes('張都可') && text.includes('今天出貨'), text);
     await page.screenshot({ path: path.join(SHOTS, '12-admin-money.png'), fullPage: true });
+    await page.click('#moneyList [data-act=ask]');
+    await page.waitForFunction(() => document.getElementById('moneyList').textContent.includes('複製過'));
+    const msg = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(msg.includes('王小明') && msg.includes('NT$2,600') && msg.includes('測試銀行 111-222'), msg);
     await page.click('#moneyList [data-act=paid]');
     await page.waitForFunction(() => document.getElementById('moneyList').textContent.includes('沒有未收款'));
     await page.click('nav.tabs button[data-view=stats]');
@@ -354,7 +421,14 @@ const server = http.createServer((req, res) => {
     assert.equal(overflow, false, '手機版出現水平捲動');
     await m.page.click('nav.tabs button[data-view=ship]');
     assert.equal(await m.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, '排貨頁水平捲動');
-    await m.page.screenshot({ path: path.join(SHOTS, '5-admin-mobile.png'), fullPage: true });
+    await m.page.click('nav.tabs button[data-view=orders]');
+    await m.page.click('#todo [data-todo=dup]');
+    assert.ok(await m.page.locator('.order').count() >= 2);
+    assert.equal(await m.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, '訂單頁水平捲動');
+    await m.page.screenshot({ path: path.join(SHOTS, '5-admin-mobile.png') });
+    await m.page.click('nav.tabs button[data-view=money]');
+    await m.page.screenshot({ path: path.join(SHOTS, '17-admin-money-mobile.png') });
+    assert.equal(await m.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, '收款頁水平捲動');
     await m.ctx.close();
   });
 
