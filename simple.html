@@ -56,7 +56,7 @@ nav button{margin:0;padding:.2rem;font-size:1.1rem;min-height:70px;line-height:1
     </div>
   </section>
 
-  <section id="v-ship" hidden><h1>要寄的芒果</h1><div id="shipList"></div></section>
+  <section id="v-ship" hidden><div id="pendingList"></div><h1>要寄的芒果</h1><div id="shipList"></div></section>
 
   <section id="v-new" hidden>
     <h1>幫朋友下單</h1>
@@ -95,6 +95,7 @@ const $ = id => document.getElementById(id);
 let orders = [];
 let view = 'ship';
 let nonce = '';
+let payInfo = {};
 let undoTimer;
 
 function say(el, kind, text) { el.className = 'notice ' + kind; el.textContent = text; }
@@ -112,7 +113,8 @@ function show(v) {
 async function load() {
   $('refresh').disabled = true;
   try {
-    orders = fromApi(await api({ action: 'orders' }));
+    const data = await api({ action: 'orders' });
+    orders = fromApi(data); payInfo = data.payInfo || {};
     say($('msg'), '', '');
     render();
     return true;
@@ -123,6 +125,19 @@ async function load() {
 const box = o => `${kindShort(o.shipKind || o.kind) || o.items[0].name}　${o.quantity} 箱`;
 
 function render() {
+  // 自己的客人，加上還沒指定是誰的；有指定日期的先看
+  const pending = orders.filter(o => o.status === 'pending' && (!o.owner || o.owner === OWNERS[me()]))
+    .sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9') || String(a.createdAt).localeCompare(String(b.createdAt)));
+  $('pendingList').innerHTML = pending.length ? `<h1>新訂單，請確認（${pending.length} 筆）</h1>` + pending.map(o => {
+    const same = similarOrders(orders, o);
+    return `<div class="card" data-id="${esc(o.id)}"><div class="who">${esc(o.customerName)}</div><div class="what">${esc(box(o))}</div>
+      ${o.wish !== '不指定' ? `<span class="tag">${o.wish}到貨</span>` : ''}${o.deadline ? `<span class="tag red">${niceDate(o.deadline)}前要到</span>` : ''}${o.owner ? '' : '<span class="tag">不知道是誰的客人</span>'}
+      ${same.length ? `<p class="notice err">可能重複，另一筆是${esc(same.map(orderBrief).join('、'))}。先問客人是不是訂了兩次</p>` : ''}
+      <p>${esc(o.address)}<br><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></p>
+      ${o.notes ? `<p class="muted">備註：${esc(o.notes)}</p>` : ''}
+      <button type="button" data-act="confirm">確認訂單</button></div>`;
+  }).join('') : '';
+
   const planned = orders.filter(isPlanned).sort((a, b) => a.planDate.localeCompare(b.planDate) || String(a.createdAt).localeCompare(String(b.createdAt)));
   const dates = [...new Set(planned.map(o => o.planDate))];
   $('shipList').innerHTML = dates.map(d => {
@@ -138,12 +153,15 @@ function render() {
 
   const mine = orders.filter(o => isUnpaid(o) && o.owner === OWNERS[me()]).sort((a, b) => a.shipDate.localeCompare(b.shipDate));
   $('moneyTitle').textContent = `${OWNERS[me()]}還沒收的錢`;
-  $('moneyList').innerHTML = (mine.length ? `<p class="what">共 ${money(mine.reduce((s, o) => s + o.amount, 0))}</p>` : '<div class="card">都收齊了。</div>') + mine.map(o => {
+  const asked = getAsked();
+  keepInputs($('moneyList'), () => { $('moneyList').innerHTML = (mine.length ? `<p class="what">共 ${money(mine.reduce((s, o) => s + o.amount, 0))}</p>` : '<div class="card">都收齊了。</div>') + mine.map(o => {
     const n = o.shipDate ? daysBetween(o.shipDate, today()) : 0;
     return `<div class="card" data-id="${esc(o.id)}"><div class="who">${esc(o.customerName)}　${o.amount ? money(o.amount) : '還沒定價'}</div>
       <p>${esc(box(o))}<br>${n > 0 ? `寄出 ${n} 天了` : '今天寄出'}　<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></p>
+      ${o.paymentStatus === '貨到付款' ? '<span class="tag">貨到付款</span>' : `<button type="button" class="light" data-act="ask">複製收款訊息</button>${asked[o.id] ? `<p class="muted">${niceDate(asked[o.id])}複製過</p>` : ''}`}
+      <label for="ref-${esc(o.id)}">匯款末五碼（可以不填）</label><input id="ref-${esc(o.id)}" data-ref="${esc(o.id)}" inputmode="numeric" maxlength="5" value="${esc(o.payRef)}">
       <button type="button" data-act="paid">收到錢了</button></div>`;
-  }).join('');
+  }).join(''); });
 }
 
 function offerUndo(text, id, fields) {
@@ -158,11 +176,24 @@ function offerUndo(text, id, fields) {
 async function act(e) {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const o = orders.find(x => x.id === b.closest('[data-id]').dataset.id);
-  const paid = b.dataset.act === 'paid';
+  const card = b.closest('[data-id]');
+  if (b.dataset.act === 'ask') {
+    const m = paymentMessage(o, payInfo);
+    if (m.error) { b.textContent = m.error; return; }
+    if (await copyText(m.text)) { markAsked(o.id); b.textContent = '複製好了，去 LINE 貼上'; return; }
+    b.insertAdjacentElement('afterend', Object.assign(document.createElement('p'), { textContent: m.text, style: 'white-space:pre-wrap' }));
+    b.textContent = '請長按下面文字複製'; b.disabled = true; return;
+  }
+  const back = { status: STATUS[o.status].sheet };
+  const job = {
+    confirm: () => ['已確認', { status: STATUS.confirmed.sheet }, back],
+    shipped: () => ['已寄出', { status: STATUS.shipped.sheet }, back],
+    paid: () => ['已收錢', { paymentStatus: '已付款', payRef: card.querySelector('[data-ref]').value.trim() }, { paymentStatus: o.paymentStatus, payRef: o.payRef }]
+  }[b.dataset.act]();
   b.disabled = true; b.textContent = '記錄中…';
   try {
-    await api({ action: 'updateOrder', id: o.id, fields: paid ? { paymentStatus: '已付款' } : { status: STATUS.shipped.sheet } });
-    offerUndo(`${o.customerName}：${paid ? '已收錢' : '已寄出'}`, o.id, paid ? { paymentStatus: o.paymentStatus } : { status: STATUS[o.status].sheet });
+    await api({ action: 'updateOrder', id: o.id, fields: job[1] });
+    offerUndo(`${o.customerName}：${job[0]}`, o.id, job[2]);
     await load();
   } catch (err) { say($('msg'), 'err', '沒有記到：' + err.message); scrollTo(0, 0); render(); }
 }
@@ -191,6 +222,7 @@ $('nav').addEventListener('click', e => { const b = e.target.closest('[data-v]')
 $('refresh').addEventListener('click', load);
 $('shipList').addEventListener('click', act);
 $('moneyList').addEventListener('click', act);
+$('pendingList').addEventListener('click', act);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && view !== 'setup') load(); });
 
 $('newForm').addEventListener('input', () => { nonce = ''; });
@@ -210,6 +242,8 @@ $('newForm').addEventListener('submit', async e => {
   nonce ||= uuid();
   const order = { nonce, name: $('name').value.trim(), phone: $('phone').value.trim(), address: $('address').value.trim(), product: $('product').value,
     quantity: $('qty').value, wish: $('wish').value, deadline: $('deadline').value, notes: $('notes').value.trim(), owner: $('owner').value };
+  const warning = duplicateWarning(orders, { customerName: order.name, phone: order.phone, address: order.address });
+  if (warning && !confirm(warning)) return say($('newMsg'), '', '沒有新增。');
   $('save').disabled = true; say($('newMsg'), '', '送出中…');
   try {
     await api({ action: 'addOrder', order });

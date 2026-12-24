@@ -101,7 +101,8 @@ function fromSheet(row) {
     status: sheetStatusKey(row.status), sheetStatus: row.status || '',
     paymentStatus: row.paymentStatus || '未付款', shipDate: ymd(row.shipDate), paidDate: ymd(row.paidDate),
     trackingNo: row.trackingNo || '', notes: row.notes || '', followUpNotes: row.followUpNotes || '',
-    owner: row.owner || '', wish: WISHES.includes(row.wish) ? row.wish : '不指定', deadline: ymd(row.deadline), planDate: ymd(row.planDate)
+    owner: row.owner || '', wish: WISHES.includes(row.wish) ? row.wish : '不指定', deadline: ymd(row.deadline), planDate: ymd(row.planDate),
+    payRef: row.payRef || ''
   };
 }
 function fromApi(data) { return (data.orders || []).filter(r => r.id && !/測試/.test(r.status || '')).map(fromSheet); }
@@ -169,6 +170,57 @@ function shipmentText(date, orders) {
   return lines.join('\n');
 }
 
+/* ===== 可能重複的訂單 ===== */
+const digits = v => String(v || '').replace(/\D/g, '');
+const plainText = v => String(v || '').normalize('NFKC').replace(/\s/g, '').replaceAll('臺', '台');
+// 分批出貨拆出來的訂單，編號只多了 -XXXX，算同一筆
+const rootId = id => String(id || '').split('-').slice(0, 2).join('-');
+const DUP_DAYS = 7;
+
+// 同電話，而且姓名或地址也相同（同一人幫不同收件人訂的不算）；只比對待出貨或 7 天內訂的
+function similarOrders(orders, order) {
+  const phone = digits(order.phone);
+  if (!phone) return [];
+  const date = ymd(order.createdAt) || today();
+  return orders.filter(o => o.source === 'sheet' && o.status !== 'cancelled' && digits(o.phone) === phone
+    && (!order.id || rootId(o.id) !== rootId(order.id))
+    && (plainText(o.customerName) === plainText(order.customerName) || plainText(o.address) === plainText(order.address))
+    && (OPEN_STATUSES.includes(o.status) || Math.abs(daysBetween(ymd(o.createdAt), date)) <= DUP_DAYS));
+}
+const orderBrief = o => `${niceDate(o.createdAt)}訂 ${kindShort(o.shipKind || o.kind) || o.items[0].name} ${o.quantity} 箱`;
+// 新增前的提醒文字；沒有類似訂單時是空字串
+function duplicateWarning(orders, order) {
+  const same = similarOrders(orders, order);
+  return same.length ? `${order.customerName} 已經有訂單：\n${same.map(o => `・${orderBrief(o)}（${STATUS[o.status].label}）`).join('\n')}\n\n確定要再新增一筆嗎？` : '';
+}
+
+/* ===== 收款訊息 ===== */
+function ownerKey(name) { return Object.keys(OWNERS).find(k => OWNERS[k] === name) || ''; }
+// 傳給客人的收款訊息；資料不夠時回傳 { error }
+function paymentMessage(o, payInfo) {
+  const account = (payInfo || {})[ownerKey(o.owner)] || '';
+  if (!o.owner) return { error: '這筆還沒指定是誰的客人，不知道要給哪個帳號' };
+  if (!account) return { error: `還沒填${o.owner}的收款帳號，請到管理中心「設定」填` };
+  if (!o.amount) return { error: '這筆還沒有金額' };
+  return { text: [
+    `您好，寄給「${o.customerName}」的愛文芒果 ${kindShort(o.shipKind || o.kind) || '10斤裝'} ${o.quantity} 箱，${o.shipDate ? niceDate(o.shipDate) : ''}已經寄出了🥭`,
+    ...(o.trackingNo ? [`物流單號：${o.trackingNo}`] : []),
+    `金額：${money(o.amount)}（含運）`, '', '匯款帳號：', account, '', '匯款後請告訴我帳號末五碼，方便核對，謝謝您！'
+  ].join('\n') };
+}
+// 這台手機複製過誰的收款訊息（只當提醒，不寫進試算表）
+const ASKED_KEY = 'tsaiPapaAiwen_asked_v1';
+function getAsked() { try { return JSON.parse(localStorage.getItem(ASKED_KEY)) || {}; } catch { return {}; } }
+function markAsked(id) { localStorage.setItem(ASKED_KEY, JSON.stringify({ ...getAsked(), [id]: today() })); }
+
+// 重畫清單時，保留正在輸入的末五碼
+function keepInputs(root, draw) {
+  const typed = Object.fromEntries([...root.querySelectorAll('[data-ref]')].map(i => [i.dataset.ref, i.value]));
+  const focus = document.activeElement?.dataset?.ref;
+  draw();
+  root.querySelectorAll('[data-ref]').forEach(i => { if (typed[i.dataset.ref]) i.value = typed[i.dataset.ref]; if (i.dataset.ref === focus) i.focus(); });
+}
+
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* 改用舊方法 */ }
   const t = Object.assign(document.createElement('textarea'), { value: text });
@@ -218,5 +270,5 @@ function parseMessage(raw) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { PRODUCTS, KINDS, OWNERS, WISHES, STATUS, PAYMENTS, ORDER_FORM_URL, fromSheet, buildQueue, suggestShipment, shipmentText, parseMessage, isUnpaid, isWaiting, isPlanned, ymd, addDays, daysBetween, niceDate };
+  module.exports = { PRODUCTS, KINDS, OWNERS, WISHES, STATUS, PAYMENTS, ORDER_FORM_URL, fromSheet, buildQueue, suggestShipment, shipmentText, similarOrders, duplicateWarning, paymentMessage, parseMessage, isUnpaid, isWaiting, isPlanned, ymd, addDays, daysBetween, niceDate };
 }

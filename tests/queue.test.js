@@ -1,7 +1,7 @@
 // 排隊與排貨建議（shared.js）
 const test = require('node:test');
 const assert = require('node:assert');
-const { suggestShipment, buildQueue, shipmentText, parseMessage, isUnpaid } = require('../shared.js');
+const { suggestShipment, buildQueue, shipmentText, similarOrders, duplicateWarning, paymentMessage, parseMessage, isUnpaid } = require('../shared.js');
 
 let n = 0;
 const order = over => ({ id: 'MT-' + String(++n).padStart(3, '0'), source: 'sheet', customerName: '客人' + n, createdAt: `2027-05-01T10:00:${String(n % 60).padStart(2, '0')}+08:00`,
@@ -79,4 +79,27 @@ test('補登在同一天的訂單，照登記的先後排', () => {
 test('顆數都可以：也不搶前面因箱數不夠而跳過的大單', () => {
   const o = [order({ quantity: 5 }), order({ kind: 'any' })];
   assert.equal(suggestShipment(o, { k15: 2, k18: 1 }, THU, FRI)[1].kind, 'k18');
+});
+
+test('可能重複：同電話且同姓名或地址；取消、分批、隔很久已出貨的不算', () => {
+  const who = { customerName: '王小明', phone: '0912-345-678', address: '台南市東區 裕農路1號', items: [{ name: 'x' }] };
+  const a = order({ ...who, id: 'MT-AAA' });
+  const ids = o => similarOrders([a, ...o], a).map(x => x.id);
+  assert.deepEqual(ids([order({ ...who, id: 'MT-B', phone: '0912345678', customerName: '王先生', address: '臺南市東區裕農路1號' })]), ['MT-B']);
+  assert.deepEqual(ids([order({ ...who, customerName: '陳小姐', address: '高雄市' })]), []);
+  assert.deepEqual(ids([order({ ...who, status: 'cancelled' }), order({ ...who, id: 'MT-AAA-12CD' }), order({ ...who, phone: '0900' })]), []);
+  assert.deepEqual(ids([order({ ...who, id: 'MT-OLD', status: 'shipped', createdAt: '2027-04-01T10:00:00+08:00' })]), []);
+  assert.deepEqual(ids([order({ ...who, id: 'MT-NEW', status: 'shipped' })]), ['MT-NEW']);
+  assert.match(duplicateWarning([a], { ...who, createdAt: '' }), /王小明 已經有訂單[\s\S]*15顆 1 箱（已確認／待出貨）/);
+  assert.equal(duplicateWarning([], who), '');
+});
+
+test('收款訊息：帶金額與歸屬人的帳號；缺資料時說明原因', () => {
+  const o = order({ customerName: '王小明', quantity: 2, amount: 2600, shipDate: THU, trackingNo: '黑貓 99', status: 'shipped' });
+  const { text } = paymentMessage(o, { dad: '測試銀行 000', mom: '媽媽帳號' });
+  for (const t of ['王小明', '15顆 2 箱', '5/20（四）', '黑貓 99', '2,600', '測試銀行 000', '末五碼']) assert.ok(text.includes(t), t);
+  assert.ok(!text.includes('媽媽帳號'));
+  assert.match(paymentMessage(o, {}).error, /收款帳號/);
+  assert.match(paymentMessage({ ...o, owner: '' }, { dad: 'x' }).error, /誰的客人/);
+  assert.match(paymentMessage({ ...o, amount: 0 }, { dad: 'x' }).error, /金額/);
 });
